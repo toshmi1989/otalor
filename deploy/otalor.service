@@ -1,0 +1,23 @@
+[Unit]
+Description=OTA LOR CLINIC (сайт, админка, Telegram-бот)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=otalor
+Group=otalor
+WorkingDirectory=/opt/otalor
+EnvironmentFile=/etc/otalor.env
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/index.js
+Restart=always
+RestartSec=3
+
+# Ограничения: процессу нужна запись только в data/ и uploads/
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/otalor/data /opt/otalor/uploads
+
+[Install]
+WantedBy=multi-user.target

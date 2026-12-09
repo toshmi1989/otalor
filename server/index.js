@@ -53,8 +53,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   ensureAdmin();
   seedIfEmpty();
   const server = createServer();
-  server.listen(PORT, () => {
-    console.log(`otalor запущен: http://localhost:${PORT}   (админка: /admin)`);
+  const HOST = process.env.HOST || '';
+  server.listen(PORT, HOST || undefined, () => {
+    console.log(`otalor запущен: http://${HOST || 'localhost'}:${PORT}   (админка: /admin)`);
     startBot();
   });
   const bye = () => { stopBot(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
