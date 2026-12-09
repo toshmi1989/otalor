@@ -71,7 +71,7 @@ test('запись: валидация, занятый слот, дубль, hon
 test('XSS: имя пациента не попадает в HTML как разметка (проверка отдачи SSR статьи)', async () => {
   const t = q.get(`SELECT slug FROM news LIMIT 1`).slug;
   q.run(`UPDATE news SET title_ru=? WHERE slug=?`, '<script>alert(1)</script> Заголовок', t);
-  const r = await api('GET', `/news/${t}`);
+  const r = await api('GET', `/news/${t}`, undefined, { Cookie: 'lang=ru' });
   assert.equal(r.status, 200);
   assert.ok(!r.data.includes('<script>alert(1)</script>'));
   assert.ok(r.data.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
@@ -79,6 +79,9 @@ test('XSS: имя пациента не попадает в HTML как разм
   q.run(`UPDATE news SET title_ru=? WHERE slug=?`, 'OTA LOR CLINIC открывает двери: ЛОР-помощь с отцовской заботой', t);
   // узбекская версия: даты написаны вручную (локаль uz-UZ есть не везде и давала «M12 9, Wed»)
   const uz = await api('GET', `/news/${t}`, undefined, { Cookie: 'lang=uz' });
+  const dflt = await api('GET', `/news/${t}`, undefined, { Cookie: '' }); // язык по умолчанию — узбекский
+  assert.match(dflt.data, /<html lang="uz"/);
+  assert.match((await api('GET', `/news/${t}`, undefined, { Cookie: 'lang=ru' })).data, /<html lang="ru"/);
   assert.match(uz.data, /\d{1,2}-(yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|sentabr|oktabr|noyabr|dekabr), \d{4}-yil/);
 });
 

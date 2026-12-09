@@ -7,7 +7,9 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* ----- язык ----- */
-let lang = localStorage.getItem('otalor_lang') || (/^uz/i.test(navigator.language) ? 'uz' : 'ru');
+// Язык по умолчанию — узбекский; выбор посетителя (RU/UZ) запоминается и важнее.
+const saved = localStorage.getItem('otalor_lang');
+let lang = saved === 'ru' || saved === 'uz' ? saved : 'uz';
 export const getLang = () => lang;
 const listeners = [];
 export const onLang = (fn) => listeners.push(fn);

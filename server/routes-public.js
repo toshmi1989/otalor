@@ -97,7 +97,7 @@ R.get('/news/:slug', (req, res, ctx) => {
   const n = q.get('SELECT * FROM news WHERE slug=? AND published=1', ctx.params.slug);
   if (!n) return sendHTML(req, res, 404, '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="2;url=/news"><title>404</title><p>Новость не найдена. Возвращаемся…</p>');
   q.run('UPDATE news SET views=views+1 WHERE id=?', n.id);
-  const lang = parseCookies(req).lang === 'uz' ? 'uz' : 'ru';
+  const lang = parseCookies(req).lang === 'ru' ? 'ru' : 'uz'; // по умолчанию узбекский, пока посетитель не выбрал RU
   const pick = (k) => (lang === 'uz' && n[`${k}_uz`]) || n[`${k}_ru`];
   const title = pick('title'), excerpt = pick('excerpt') || clip(pick('body').replace(/[#*_\n]+/g, ' '), 160);
   const img = n.cover ? publicUrl() + n.cover : '';
