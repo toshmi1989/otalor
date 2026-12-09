@@ -189,11 +189,21 @@ export async function settingsView(el) {
   const inp = (k, label, extra = {}) => h('div', { class: 'field' }, h('label', {}, label), h('input', { name: k, value: s[k] || '', ...extra }));
   const days = String(s.work_days).split(',').map(Number);
   const dayBox = h('div', { class: 'days' }, [[1, 'Пн'], [2, 'Вт'], [3, 'Ср'], [4, 'Чт'], [5, 'Пт'], [6, 'Сб'], [0, 'Вс']].map(([n, l]) => h('label', {}, h('input', { type: 'checkbox', value: n, checked: days.includes(n) }), h('span', {}, l))));
+  const round = s.work_start === '00:00' && s.work_end === '24:00';
+  const startIn = inp('work_start', 'Начало', { type: 'time', value: round ? '09:00' : s.work_start });
+  const endIn = inp('work_end', 'Конец', { type: 'time', value: round ? '18:00' : s.work_end });
+  const roundBox = h('input', { type: 'checkbox', name: 'round_clock', checked: round, onchange: () => syncRound() });
+  function syncRound() {
+    for (const el of [startIn, endIn, dayBox]) $$('input', el).forEach((i) => { i.disabled = roundBox.checked; });
+    if (roundBox.checked) $$('input', dayBox).forEach((i) => { i.checked = true; });
+  }
+  syncRound();
   const err = h('p', { class: 'err' });
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
     const body = Object.fromEntries(new FormData(form).entries());
     body.work_days = $$('input:checked', dayBox).map((i) => i.value).join(',');
+    if (roundBox.checked) { body.work_start = '00:00'; body.work_end = '24:00'; body.work_days = '0,1,2,3,4,5,6'; }
     body.pt_remind = form.elements.pt_remind.checked ? '1' : '0';
     try { await api('/api/admin/settings', { method: 'PUT', body }); toast('Настройки сохранены'); } catch (ex) { err.textContent = ex.message; }
   } },
@@ -204,7 +214,8 @@ export async function settingsView(el) {
     h('div', { class: 'row' }, inp('telegram_channel', 'Telegram-канал клиники (ссылка)', { type: 'url', placeholder: 'https://t.me/…' }), inp('instagram', 'Instagram (ссылка)', { type: 'url', placeholder: 'https://instagram.com/…' }))),
   h('div', { class: 'card form' }, h('h2', {}, 'График приёма (определяет свободные слоты в онлайн-записи)'),
     h('div', { class: 'field' }, h('label', {}, 'Рабочие дни'), dayBox),
-    h('div', { class: 'row row3' }, inp('work_start', 'Начало', { type: 'time' }), inp('work_end', 'Конец', { type: 'time' }), inp('slot_min', 'Длина слота, мин', { type: 'number', min: 10, max: 240 }))),
+    h('label', { class: 'check', style: { marginBottom: '10px' } }, roundBox, h('span', {}, ' Круглосуточно, без выходных (24/7)')),
+    h('div', { class: 'row row3' }, startIn, endIn, inp('slot_min', 'Длина слота, мин', { type: 'number', min: 10, max: 240 }))),
   h('div', { class: 'card form' }, h('h2', {}, 'Telegram-бот: автоматика'),
     h('div', { class: 'row row3' }, inp('digest_time', 'Утренняя сводка в', { type: 'time' }), inp('remind_min', 'Напоминать о приёме за, мин', { type: 'number', min: 5, max: 240 }), inp('nudge_min', 'Пинг «пациент ждёт» через, мин', { type: 'number', min: 5, max: 240 })),
     h('p', { class: 'hint' }, 'Время указывается по часовому поясу клиники (CLINIC_TZ на сервере).')),

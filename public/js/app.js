@@ -58,7 +58,8 @@ function daysLabel(days) {
 
 function renderContacts() {
   const s = data.settings, work = String(s.work_days).split(',').map(Number);
-  const hours = `${daysLabel(work)}, ${s.work_start}–${s.work_end}`;
+  const allDay = s.work_start === '00:00' && ['24:00', '23:59'].includes(s.work_end);
+  const hours = allDay ? (new Set(work).size === 7 ? t('h24all') : `${daysLabel(work)}, ${t('h24')}`) : `${daysLabel(work)}, ${s.work_start}–${s.work_end}`;
   const addr = (isUz() && s.address_uz) || s.address_ru;
   const tel = 'tel:' + s.phone.replace(/[^\d+]/g, '');
   $('#cAddr').textContent = addr; $('#cHours').textContent = hours;

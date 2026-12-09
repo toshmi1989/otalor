@@ -1,7 +1,7 @@
 // Русский текст лежит в самом HTML (SEO + работа без JS). Здесь — узбекский (латиница) для data-i18n и пары RU/UZ для динамических строк.
 export const UZ = {
   'nav.about': 'Biz haqimizda', 'nav.services': 'Xizmatlar', 'nav.lab': 'O‘zingizni tekshiring', 'nav.doctors': 'Shifokorlar', 'nav.news': 'Yangiliklar', 'nav.contacts': 'Aloqa', 'nav.book': 'Yozilish',
-  'hero.eyebrow': 'LOR klinika · kattalar va bolalar', 'hero.t1': 'Eshiting.', 'hero.t2': 'Nafas oling.', 'hero.t3': 'Gapiring.',
+  'hero.eyebrow': 'LOR klinika · kecha-kunduz', 'hero.t1': 'Eshiting.', 'hero.t2': 'Nafas oling.', 'hero.t3': 'Gapiring.',
   'hero.sub': 'Biz quloq, tomoq va burunni otalarcha g‘amxo‘rlik bilan davolaymiz: oddiy tilda tushuntiramiz, ortiqcha narsa buyurmaymiz va yozilish bo‘yicha qabul qilamiz — navbatsiz va shoshilmasdan.',
   'hero.cta1': 'Qabulga yozilish', 'hero.cta2': 'Eshitishni 2 daqiqada tekshirish', 'hero.f1': 'mutaxassis shifokor', 'hero.f2': 'yo‘nalishda yordam', 'hero.f3': 'kun haftasiga', 'hero.hint': 'Spiralni bosing — nota eshitasiz',
   'about.kicker': 'Nega «otalor»', 'about.title': 'Bitta nomda uch ma’no', 'about.lead': 'Nom — bu oltita harfga yashirilgan xarakterimiz. Ma’nosini ochish uchun kartani bosing yoki ustiga olib boring.',
@@ -52,7 +52,7 @@ const DYN = {
     'mpt.hint': 'Нажмите и держите кнопку, тяните «а-а-а»', 'mpt.hold': 'Нажмите и держите', 'mpt.release': 'Тяните… отпустите, когда выдохнете',
     'mpt.r1': '<b>{s} с.</b> Это очень мало. Если так всегда — покажитесь фониатру или ЛОРу.', 'mpt.r2': '<b>{s} с.</b> Ниже обычного для взрослого. Попробуйте ещё раз, не форсируя звук.', 'mpt.r3': '<b>{s} с.</b> Пограничный результат, хороший повод следить за голосом.', 'mpt.r4': '<b>{s} с.</b> Отличный результат — связки и дыхание работают слаженно.',
     'chat.sent': 'Отправлено', 'chat.err': 'Не удалось отправить', 'chat.closed': 'Обращение закрыто. Напишите — и мы откроем его снова.', 'chat.thanks': 'Спасибо! Мы ответим сюда же — оставьте чат открытым или вернитесь позже.',
-    'days': ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], 'and': 'и',
+    'days': ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], 'and': 'и', 'h24': 'круглосуточно', 'h24all': 'Круглосуточно, без выходных',
   },
   uz: {
     'exp': '{n} yil tajriba', 'exp1': '{n} yil tajriba', 'exp2': '{n} yil tajriba',
@@ -68,7 +68,7 @@ const DYN = {
     'mpt.hint': 'Tugmani bosib turing, «a-a-a» deb cho‘zing', 'mpt.hold': 'Bosib turing', 'mpt.release': 'Cho‘zing… nafas tugaganda qo‘yib yuboring',
     'mpt.r1': '<b>{s} s.</b> Bu juda kam. Doim shunday bo‘lsa — foniatr yoki LOR shifokoriga ko‘rining.', 'mpt.r2': '<b>{s} s.</b> Kattalar uchun odatdagidan past. Tovushni zo‘rlamay, yana urinib ko‘ring.', 'mpt.r3': '<b>{s} s.</b> Chegaraviy natija, ovozingizni kuzatib borish uchun yaxshi sabab.', 'mpt.r4': '<b>{s} s.</b> A’lo natija — paychalar va nafas uyg‘un ishlayapti.',
     'chat.sent': 'Yuborildi', 'chat.err': 'Yuborib bo‘lmadi', 'chat.closed': 'Murojaat yopilgan. Yozing — uni qayta ochamiz.', 'chat.thanks': 'Rahmat! Javobni shu yerga yozamiz — chatni ochiq qoldiring yoki keyinroq qaytib keling.',
-    'days': ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'], 'and': 'va',
+    'days': ['Yak', 'Dush', 'Sesh', 'Chor', 'Pay', 'Jum', 'Shan'], 'and': 'va', 'h24': 'kecha-kunduz', 'h24all': 'Kecha-kunduz, dam olish kunlarisiz',
   },
 };
 export const dyn = (lang) => DYN[lang] || DYN.ru;

@@ -587,3 +587,20 @@ test('чат в боте: узбекский язык и недоставлен�
   assert.match(warn.text, /Sardor/); assert.match(warn.text, /\+998 90 100-03-33/);
   fake.blocked.delete(6201);
 });
+
+/* ---------------- реальные контакты и режим 24/7 ---------------- */
+test('клиника работает 24/7: контакты по умолчанию — реальные, слоты на всю ночь, «24:00» допустим', async () => {
+  const pub = (await api('GET', '/api/public')).data.settings;
+  assert.equal(pub.phone, '+998 77 301 83 00');
+  assert.match(pub.map_url, /^https:\/\/maps\.app\.goo\.gl\//);
+  assert.match(pub.address_ru, /75HX\+PQQ/);
+  assert.equal(S.DEFAULT_SETTINGS.work_days, '0,1,2,3,4,5,6');
+  assert.equal(S.DEFAULT_SETTINGS.work_start + S.DEFAULT_SETTINGS.work_end, '00:0024:00');
+  assert.equal((await api('PUT', '/api/admin/settings', { work_end: '24:30' })).data.error, 'bad_work_end');
+  assert.equal((await api('PUT', '/api/admin/settings', { work_days: '0,1,2,3,4,5,6', work_start: '00:00', work_end: '24:00', slot_min: '30' })).status, 200);
+  const slots = (await api('GET', `/api/slots?date=${addDays(TOMORROW, 3)}`)).data;
+  assert.equal(slots.length, 48);
+  assert.equal(slots[0].time, '00:00'); assert.equal(slots.at(-1).time, '23:30');
+  assert.ok(slots.every((s) => s.free));
+  S.setSetting('work_end', '23:30'); // как в остальных тестах
+});

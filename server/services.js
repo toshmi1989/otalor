@@ -12,16 +12,17 @@ export class HttpError extends Error {
 
 /* ---------- настройки ---------- */
 export const DEFAULT_SETTINGS = {
-  phone: '+998 71 200-00-00',
-  address_ru: 'Ташкент, ул. Амира Темура, 1',
-  address_uz: 'Toshkent, Amir Temur ko‘chasi, 1',
+  phone: '+998 77 301 83 00',
+  // Ориентир и plus-code из карточки клиники на Google Maps. Точный адрес (улицу и дом) впишите в админке: Настройки → Контакты.
+  address_ru: 'Ташкент, рядом с «Nomdor somsa Osh Markazi» · 75HX+PQQ',
+  address_uz: 'Toshkent, «Nomdor somsa Osh Markazi» yonida · 75HX+PQQ',
   email: '',
   instagram: '',
   telegram_channel: '',
-  map_url: '',
-  work_days: '1,2,3,4,5,6',
-  work_start: '09:00',
-  work_end: '18:00',
+  map_url: 'https://maps.app.goo.gl/VFZVivZrFgfwwmFc7',
+  work_days: '0,1,2,3,4,5,6', // клиника работает круглосуточно (вывеска «24/7», Google Maps)
+  work_start: '00:00',
+  work_end: '24:00',
   slot_min: '30',
   digest_time: '08:00',
   remind_min: '30',

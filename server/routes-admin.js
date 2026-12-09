@@ -208,7 +208,7 @@ R.put('/api/admin/settings', async (req, res, ctx) => {
   need(ctx, 'admin');
   const b = await json(req);
   const checks = {
-    work_start: /^([01]\d|2[0-3]):[0-5]\d$/, work_end: /^([01]\d|2[0-3]):[0-5]\d$/, digest_time: /^([01]\d|2[0-3]):[0-5]\d$/,
+    work_start: /^([01]\d|2[0-3]):[0-5]\d$/, work_end: /^(?:([01]\d|2[0-3]):[0-5]\d|24:00)$/, digest_time: /^([01]\d|2[0-3]):[0-5]\d$/,
     slot_min: /^\d{2,3}$/, remind_min: /^\d{1,3}$/, nudge_min: /^\d{1,3}$/, pt_remind: /^[01]$/, pt_day_h: /^(?:[2-9]|[1-9]\d|1[0-6]\d)$/, pt_soon_h: /^[1-9]\d?$/, work_days: /^[0-6](,[0-6])*$/,
   };
   const cur = getSettings();
