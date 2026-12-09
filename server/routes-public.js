@@ -114,4 +114,4 @@ R.get('/sitemap.xml', (req, res) => {
   const urls = ['/', '/news', ...q.all('SELECT slug FROM news WHERE published=1 ORDER BY published_at DESC').map((r) => `/news/${r.slug}`)];
   send(req, res, 200, `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${esc(publicUrl() + u)}</loc></url>`).join('')}</urlset>`, { 'Content-Type': 'application/xml; charset=utf-8' });
 });
-R.get('/robots.txt', (req, res) => send(req, res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${publicUrl()}/sitemap.xml\n`, { 'Content-Type': 'text/plain; charset=utf-8' }));
+R.get('/robots.txt', (req, res) => send(req, res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /app/\nDisallow: /api/\nSitemap: ${publicUrl()}/sitemap.xml\n`, { 'Content-Type': 'text/plain; charset=utf-8' }));

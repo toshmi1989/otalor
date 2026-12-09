@@ -6,7 +6,7 @@ import {
   listThreads, getThread, threadMessages, addMessage, setThreadStatus, dashboardStats, logActivity, uniqueSlug,
 } from './services.js';
 import { login, logout, publicUser, createUser, ROLES, hashPassword, verifyPassword, notifyPrefs } from './auth.js';
-import { botStatus, createLinkCode, unlinkUser, broadcastToStaff, patientLink, connectBot, disconnectBot } from './bot.js';
+import { botStatus, createLinkCode, unlinkUser, broadcastToStaff, patientLink, connectBot, disconnectBot, refreshBotUi } from './bot.js';
 import { nowISO, clip, clinicNow, rateLimit } from './util.js';
 
 export const adminRouter = new Router();
@@ -226,6 +226,7 @@ R.put('/api/admin/settings', async (req, res, ctx) => {
     setSetting(k, v);
   }
   setSetting('setup_done', '1');
+  if (b.public_url !== undefined && b.public_url !== cur.public_url) refreshBotUi().catch(() => {}); // кнопка меню бота ведёт на адрес сайта
   logActivity(actorOf(ctx), 'Обновлены настройки клиники');
   sendJSON(req, res, 200, { ok: true });
 });

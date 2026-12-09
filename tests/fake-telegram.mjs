@@ -4,7 +4,7 @@ import http from 'node:http';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 export class FakeTelegram {
-  constructor(token) { this.token = token; this.tokens = new Set([token]); this.queue = []; this.sent = []; this.edits = []; this.answers = []; this.mid = 100; this.uid = 1; this.pollers = []; this.blocked = new Set(); }
+  constructor(token) { this.token = token; this.tokens = new Set([token]); this.queue = []; this.sent = []; this.edits = []; this.answers = []; this.mid = 100; this.uid = 1; this.pollers = []; this.blocked = new Set(); this.calls = []; }
   async start() {
     this.server = http.createServer(async (req, res) => {
       const chunks = []; for await (const c of req) chunks.push(c);
@@ -16,6 +16,7 @@ export class FakeTelegram {
       const m = mm && this.tokens.has(mm[1]) ? [mm[0], mm[2]] : null;
       const ok = (result) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, result })); };
       if (!m) { res.writeHead(401); return res.end(JSON.stringify({ ok: false, description: 'Unauthorized', error_code: 401 })); }
+      if (m[1] !== 'getUpdates') this.calls.push({ method: m[1], body });
       switch (m[1]) {
         case 'getMe': return ok({ id: 1, is_bot: true, username: 'otalor_test_bot' });
         case 'setMyCommands': return ok(true);

@@ -115,6 +115,17 @@ CREATE TABLE IF NOT EXISTS activity (
   actor TEXT NOT NULL,
   text TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS patients (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tg_id INTEGER NOT NULL UNIQUE,                    -- Telegram-аккаунт пациента (подтверждён подписью Telegram, не вводится руками)
+  tg_username TEXT,
+  name TEXT NOT NULL DEFAULT '',
+  phone TEXT NOT NULL DEFAULT '',
+  phone_verified INTEGER NOT NULL DEFAULT 0,        -- 1 — номер прислан кнопкой «Поделиться номером» из того же аккаунта
+  lang TEXT NOT NULL DEFAULT 'ru',
+  created_at TEXT NOT NULL,
+  last_seen TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tg_state (chat_id INTEGER PRIMARY KEY, state TEXT NOT NULL, data TEXT NOT NULL DEFAULT '{}');
 CREATE TABLE IF NOT EXISTS tg_msgmap (
   chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, thread_id INTEGER NOT NULL,
@@ -132,10 +143,12 @@ ensureColumn('appointments', 'pt_ack', 'INTEGER NOT NULL DEFAULT 0');   // па�
 ensureColumn('appointments', 'rem_day', 'INTEGER NOT NULL DEFAULT 0');  // напоминание «за сутки» отправлено
 ensureColumn('appointments', 'pt_mute', 'INTEGER NOT NULL DEFAULT 0');  // пациент отключил напоминания (/stop), чат с клиникой работает
 ensureColumn('appointments', 'rem_soon', 'INTEGER NOT NULL DEFAULT 0'); // напоминание «за пару часов» отправлено
+ensureColumn('appointments', 'patient_id', 'INTEGER');                  // кабинет пациента в Telegram Mini App
 ensureColumn('threads', 'tg_chat_id', 'INTEGER');                      // обращение пришло из Telegram-бота
 ensureColumn('threads', 'lang', "TEXT NOT NULL DEFAULT 'ru'");
 db.exec('CREATE INDEX IF NOT EXISTS idx_threads_tg ON threads(tg_chat_id) WHERE tg_chat_id IS NOT NULL');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_appt_pt_token ON appointments(pt_token) WHERE pt_token IS NOT NULL');
+db.exec('CREATE INDEX IF NOT EXISTS idx_appt_patient ON appointments(patient_id) WHERE patient_id IS NOT NULL');
 db.exec('CREATE INDEX IF NOT EXISTS idx_appt_pt_chat ON appointments(pt_chat_id) WHERE pt_chat_id IS NOT NULL');
 
 const norm = (p) => p.map((v) => (v === undefined ? null : typeof v === 'boolean' ? +v : v));

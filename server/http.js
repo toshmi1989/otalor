@@ -20,6 +20,14 @@ export const SECURITY_HEADERS = {
   'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 };
 
+// Mini App живёт во фрейме Telegram (web.telegram.org и десктопные клиенты): рамке разрешены только домены Telegram, скрипт — только наш и официальный telegram-web-app.js.
+export const APP_HEADERS = {
+  'X-Frame-Options': null,
+  'Content-Security-Policy': SECURITY_HEADERS['Content-Security-Policy']
+    .replace("script-src 'self'", "script-src 'self' https://telegram.org")
+    .replace("frame-ancestors 'none'", 'frame-ancestors https://web.telegram.org https://webk.telegram.org https://webz.telegram.org https://telegram.org https://*.telegram.org'),
+};
+
 export class Router {
   routes = [];
   add(method, pattern, handler) {
@@ -59,6 +67,7 @@ export function send(req, res, status, body, headers = {}) {
   const type = headers['Content-Type'] || '';
   let buf = Buffer.isBuffer(body) ? body : Buffer.from(String(body));
   const h = { ...SECURITY_HEADERS, ...headers };
+  for (const k of Object.keys(h)) if (h[k] === null) delete h[k]; // null в headers убирает защитный заголовок (нужно только для Mini App во фрейме Telegram)
   if (buf.length > 1024 && COMPRESSIBLE.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
     buf = zlib.gzipSync(buf); h['Content-Encoding'] = 'gzip'; h.Vary = 'Accept-Encoding';
   }
@@ -72,7 +81,7 @@ export const sendHTML = (req, res, status, html, headers = {}) =>
   send(req, res, status, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...headers });
 
 /** Отдача статического файла из корня root. Возвращает true, если файл найден. */
-export function serveStatic(req, res, root, rel, { immutable = false, status = 200 } = {}) {
+export function serveStatic(req, res, root, rel, { immutable = false, status = 200, headers = {} } = {}) {
   let file = path.join(root, path.normalize(rel).replace(/^(\.\.[/\\])+/, ''));
   if (!file.startsWith(root + path.sep) && file !== root) return false;
   let st;
@@ -81,8 +90,8 @@ export function serveStatic(req, res, root, rel, { immutable = false, status = 2
   const type = MIME[ext] || 'application/octet-stream';
   const etag = `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
   const cache = immutable ? 'public, max-age=31536000, immutable' : ext === '.html' ? 'no-cache' : 'public, max-age=300, must-revalidate';
-  if (status === 200 && req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': cache }); res.end(); return true; }
-  send(req, res, status, fs.readFileSync(file), { 'Content-Type': type, ETag: etag, 'Cache-Control': cache });
+  if (status === 200 && req.headers['if-none-match'] === etag) { res.writeHead(304, { ETag: etag, 'Cache-Control': cache, ...Object.fromEntries(Object.entries(headers).filter(([, v]) => v !== null)) }); res.end(); return true; }
+  send(req, res, status, fs.readFileSync(file), { 'Content-Type': type, ETag: etag, 'Cache-Control': cache, ...headers });
   return true;
 }
 

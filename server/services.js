@@ -47,6 +47,8 @@ export function setSetting(key, value) {
 export const PUBLIC_SETTING_KEYS = ['phone', 'address_ru', 'address_uz', 'email', 'instagram', 'telegram_channel', 'map_url', 'map_url_yandex', 'work_days', 'work_start', 'work_end', 'slot_min', 'bot_username'];
 export const EDITABLE_SETTING_KEYS = [...PUBLIC_SETTING_KEYS.filter((k) => k !== 'bot_username'), 'digest_time', 'remind_min', 'nudge_min', 'pt_remind', 'pt_day_h', 'pt_soon_h', 'public_url'];
 // Адрес сайта для ссылок бота, SEO и sitemap: настройка из админки, иначе переменная PUBLIC_URL.
+// Токен бота: из админки (приоритет) или из переменной окружения. Используется ботом и проверкой подписи Mini App.
+export const botToken = () => getSettings().bot_token || process.env.TELEGRAM_BOT_TOKEN || '';
 export const publicUrl = () => (getSettings().public_url || PUBLIC_URL).replace(/\/$/, '');
 
 export function logActivity(actor, text) {
@@ -100,9 +102,10 @@ export function createAppointment(input, source = 'site') {
   const dup = q.get(`SELECT id FROM appointments WHERE phone=? AND date=? AND time=? AND status IN ('new','confirmed')`, phone, date, time);
   if (dup) throw new HttpError(409, 'duplicate');
   const ts = nowISO();
+  const pt = input.patient || null; // запись из кабинета пациента: сразу привязана к его Telegram (напоминания работают без ссылки)
   const r = q.run(
-    `INSERT INTO appointments(name,phone,service_id,staff_id,date,time,comment,status,source,lang,pt_token,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'new',?,?,?,?,?)`,
-    name, phone, serviceId, staffId, date, time, clip(input.comment, 500), source, input.lang === 'uz' ? 'uz' : 'ru', randomToken(12), ts, ts,
+    `INSERT INTO appointments(name,phone,service_id,staff_id,date,time,comment,status,source,lang,pt_token,patient_id,pt_chat_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'new',?,?,?,?,?,?,?)`,
+    name, phone, serviceId, staffId, date, time, clip(input.comment, 500), source, input.lang === 'uz' ? 'uz' : 'ru', randomToken(12), pt?.id ?? null, pt?.tg_id ?? null, ts, ts,
   );
   const row = getAppointment(r.lastInsertRowid);
   bus.emit('appointment:new', row);

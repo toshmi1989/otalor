@@ -161,7 +161,7 @@ const mid = (re, chat = ADMIN_CHAT) => fake.lastTo(chat, re)?.message_id;
 
 test('бот: чужим — отказ, привязка по одноразовому коду', async () => {
   fake.text(999, '/today');
-  await fake.waitFor(() => fake.lastTo(999, /напоминалка/));
+  await fake.waitFor(() => fake.lastTo(999, /подтвердите номер|Чтобы писать в клинику/));
   fake.text(999, '/start LWRONGCODE');
   await fake.waitFor(() => fake.lastTo(999, /недействителен/));
   const adm = q.get(`SELECT id FROM users WHERE login='admin'`);
@@ -324,7 +324,7 @@ test('бот: объявление всем сотрудникам (только
   fake.text(DOC_CHAT, '/unlink');
   await fake.waitFor(() => !q.get(`SELECT tg_chat_id FROM users WHERE login='doc1'`).tg_chat_id);
   fake.text(DOC_CHAT, '/today');
-  await fake.waitFor(() => fake.sent.filter((s) => s.chat_id === DOC_CHAT && /напоминалка/.test(s.text)).length >= 1); // отвязанный врач теперь «чужой»: служебных данных не получает
+  await fake.waitFor(() => fake.sent.filter((s) => s.chat_id === DOC_CHAT && /Чтобы писать в клинику/.test(s.text)).length >= 1); // отвязанный врач теперь «чужой»: служебных данных не получает
 });
 
 /* ---------------- напоминания пациентам в Telegram ---------------- */
@@ -482,7 +482,7 @@ test('пациент: узбекский язык, /my, /stop, неизвест�
   // чат без записей получает дружелюбную справку на двух языках, а не «служебный бот»
   n = fake.sent.length; fake.text(5999, 'здравствуйте');
   const h = await fake.waitFor(() => since(n, 5999, /./));
-  assert.match(h.text, /напоминалка/); assert.match(h.text, /eslatma/); assert.ok(!/служебный/.test(h.text));
+  assert.match(h.text, /Чтобы писать в клинику/); assert.match(h.text, /tasdiqlang/); assert.ok(!/служебный/.test(h.text));
   // и по-прежнему не получает ничего служебного
   n = fake.sent.length; fake.text(5999, '/today'); await new Promise((r) => setTimeout(r, 250));
   assert.ok(!since(n, 5999, /Сегодня|записей/i));
@@ -556,7 +556,7 @@ test('чат в боте: сообщение → обращение у перс�
 test('чат в боте: посторонние не пишут; фото, длинный текст и флуд ограничены', async () => {
   const before = q.get('SELECT COUNT(*) c FROM threads').c;
   let n = fake.sent.length; fake.text(6100, 'Эй, клиника, вы тут?');
-  await fake.waitFor(() => since(n, 6100, /напоминалка/));
+  await fake.waitFor(() => since(n, 6100, /Чтобы писать в клинику/));
   await new Promise((r) => setTimeout(r, 200));
   assert.equal(q.get('SELECT COUNT(*) c FROM threads').c, before, 'чужой чат обращений не создаёт');
   assert.ok(!since(n, ADMIN_CHAT, /Эй, клиника/));
@@ -689,4 +689,209 @@ test('server/backup.js: консистентный снимок базы, пра
   assert.equal(copy.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   assert.ok(copy.prepare('SELECT COUNT(*) c FROM users').get().c >= 1);
   copy.close();
+});
+
+/* ---------------- Telegram Mini App пациента ---------------- */
+const crypto = await import('node:crypto');
+const P = await import('../server/patients.js');
+const initDataFor = (user, { token = TOKEN, authDate = Math.floor(Date.now() / 1000), extra = {} } = {}) => {
+  const params = new URLSearchParams({ auth_date: String(authDate), query_id: 'AAH', user: JSON.stringify(user), ...extra });
+  const check = [...params.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => `${k}=${v}`).join('\n');
+  const secret = crypto.createHmac('sha256', 'WebAppData').update(token).digest();
+  params.set('hash', crypto.createHmac('sha256', secret).update(check).digest('hex'));
+  return params.toString();
+};
+const appApi = async (method, p, body, token) => {
+  const res = await fetch(url + p, { method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const text = await res.text(); let data; try { data = JSON.parse(text); } catch { data = text; }
+  return { status: res.status, data };
+};
+const appLogin = async (tgId, name = 'Тест') => {
+  const r = await appApi('POST', '/api/app/auth', { init_data: initDataFor({ id: tgId, first_name: name, username: `p${tgId}`, language_code: 'ru' }) });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  return r.data.token;
+};
+
+test('Mini App: подпись initData — подделка, чужой токен, просрочка и боты отклоняются', () => {
+  const u = { id: 9001, first_name: 'Али' };
+  assert.equal(P.verifyInitData(initDataFor(u)).user.id, 9001);
+  const bad = (raw, code, opts) => assert.throws(() => P.verifyInitData(raw, TOKEN, opts), (e) => e.message === code, code);
+  bad(initDataFor(u, { token: '999:OTHER' }), 'bad_init_data'); // подписано чужим ботом
+  bad(initDataFor(u).replace('9001', '9002'), 'bad_init_data'); // поменяли id пользователя
+  bad(initDataFor(u).replace(/hash=[0-9a-f]+/, 'hash=' + '0'.repeat(64)), 'bad_init_data');
+  bad(initDataFor(u).replace(/&?hash=[0-9a-f]+/, ''), 'bad_init_data'); // без подписи
+  bad(initDataFor(u, { authDate: Math.floor(Date.now() / 1000) - 3 * 86400 }), 'init_data_expired');
+  bad(initDataFor(u, { authDate: Math.floor(Date.now() / 1000) + 3600 }), 'init_data_expired');
+  bad(initDataFor({ id: 5, is_bot: true, first_name: 'x' }), 'bad_init_data');
+  bad('', 'bad_init_data'); bad('x'.repeat(5000), 'bad_init_data');
+});
+
+test('Mini App: вход, токен сессии, профиль и валидация', async () => {
+  assert.equal((await appApi('POST', '/api/app/auth', { init_data: 'hash=00' })).status, 401);
+  assert.equal((await appApi('GET', '/api/app/me')).status, 401);
+  assert.equal((await appApi('GET', '/api/app/me', undefined, 'garbage')).status, 401);
+  const tk = await appLogin(9101, 'Малика');
+  const me = await appApi('GET', '/api/app/me', undefined, tk);
+  assert.equal(me.status, 200);
+  assert.equal(me.data.patient.name, 'Малика'); assert.equal(me.data.patient.phone_verified, false); assert.deepEqual(me.data.appointments, []);
+  // токен нельзя подделать: ни сменой id, ни продлением срока
+  const [id, exp, sig] = tk.split('.');
+  assert.equal((await appApi('GET', '/api/app/me', undefined, `${+id + 1}.${exp}.${sig}`)).status, 401);
+  assert.equal((await appApi('GET', '/api/app/me', undefined, `${id}.${+exp + 99999}.${sig}`)).status, 401);
+  const old = P.signToken(+id, 60, Date.now() - 3600e3);
+  assert.equal((await appApi('GET', '/api/app/me', undefined, old)).status, 401, 'просроченный токен');
+  // профиль
+  assert.equal((await appApi('PUT', '/api/app/me', { phone: '123' }, tk)).data.error, 'bad_phone');
+  assert.equal((await appApi('PUT', '/api/app/me', { name: 'A' }, tk)).data.error, 'bad_name');
+  const ok = await appApi('PUT', '/api/app/me', { name: 'Малика Рахимова', phone: '90 123-45-67', lang: 'uz' }, tk);
+  assert.equal(ok.data.patient.phone, '+998901234567'); assert.equal(ok.data.patient.lang, 'uz'); assert.equal(ok.data.patient.phone_verified, false);
+  // секрет подписи токенов и токен бота не выходят ни в публичное, ни в админское API
+  const dump = JSON.stringify([(await api('GET', '/api/public')).data, (await api('GET', '/api/admin/settings')).data, ok.data, me.data]);
+  assert.ok(!dump.includes(q.get(`SELECT value FROM settings WHERE key='app_secret'`).value), 'app_secret утёк');
+  assert.ok(!dump.includes(TOKEN), 'токен бота утёк');
+});
+
+test('Mini App: запись из кабинета → привязка к Telegram, уведомления клиники и пациента, лимиты', async () => {
+  const CH = 9201;
+  const tk = await appLogin(CH, 'Бобур');
+  const slot = { date: TOMORROW, time: '14:00', staff_id: 3, service_id: 2 };
+  assert.equal((await appApi('POST', '/api/app/appointments', slot, tk)).data.error, 'phone_required');
+  await appApi('PUT', '/api/app/me', { name: 'Бобур Каримов', phone: '+998901000301' }, tk);
+  const n = fake.sent.length;
+  const r = await appApi('POST', '/api/app/appointments', slot, tk);
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  assert.equal(r.data.status, 'new'); assert.equal(r.data.can_change, true);
+  assert.ok(!('pt_token' in r.data) && !('note' in r.data) && !('phone' in r.data), 'в ответ кабинета не попадают служебные поля');
+  const row = q.get('SELECT * FROM appointments WHERE id=?', r.data.id);
+  assert.equal(row.source, 'app'); assert.equal(row.pt_chat_id, CH); assert.equal(row.name, 'Бобур Каримов'); assert.equal(row.phone, '+998901000301');
+  assert.equal(row.patient_id, q.get('SELECT id FROM patients WHERE tg_id=?', CH).id);
+  const mine = await fake.waitFor(() => since(n, CH, /Вы записаны/));
+  assert.ok(mine.reply_markup.inline_keyboard.flat().some((b) => /Приду/.test(b.text)), 'в чате — кнопки подтверждения прихода');
+  await fake.waitFor(() => since(n, ADMIN_CHAT, /Новая запись из Telegram/)); // регистратура видит источник
+  // имя и телефон берутся из профиля, а не из запроса
+  const sneaky = await appApi('POST', '/api/app/appointments', { ...slot, time: '14:30', name: 'Чужой', phone: '+998909999999' }, tk);
+  assert.equal(sneaky.status, 201); assert.equal(q.get('SELECT name,phone FROM appointments WHERE id=?', sneaky.data.id).phone, '+998901000301');
+  // тот же врач и время — занято; неверное время; дубликат
+  const tk2 = await appLogin(9202, 'Другой'); await appApi('PUT', '/api/app/me', { phone: '+998901000302' }, tk2);
+  assert.equal((await appApi('POST', '/api/app/appointments', slot, tk2)).data.error, 'slot_taken');
+  assert.equal((await appApi('POST', '/api/app/appointments', { ...slot, time: '14:07' }, tk2)).data.error, 'bad_slot');
+  // лимит активных записей — 3
+  assert.equal((await appApi('POST', '/api/app/appointments', { ...slot, time: '15:00' }, tk)).status, 201);
+  assert.equal((await appApi('POST', '/api/app/appointments', { ...slot, time: '15:30' }, tk)).data.error, 'too_many_active');
+  assert.equal((await appApi('GET', '/api/app/appointments', undefined, tk)).data.length, 3);
+});
+
+test('Mini App: чужие записи недоступны (по id и по совпадению телефона), отмена и перенос', async () => {
+  const tkA = await appLogin(9301, 'А'); await appApi('PUT', '/api/app/me', { name: 'Анвар', phone: '+998901000401' }, tkA);
+  const a = (await appApi('POST', '/api/app/appointments', { date: TOMORROW, time: '16:00', staff_id: 4 }, tkA)).data;
+  const tkB = await appLogin(9302, 'Б'); await appApi('PUT', '/api/app/me', { name: 'Бек', phone: '+998901000401' }, tkB); // тот же номер, но не подтверждён
+  assert.deepEqual((await appApi('GET', '/api/app/appointments', undefined, tkB)).data, [], 'номер сам по себе доступа не даёт');
+  assert.equal((await appApi('POST', `/api/app/appointments/${a.id}/cancel`, {}, tkB)).status, 404);
+  assert.equal((await appApi('POST', `/api/app/appointments/${a.id}/move`, { date: TOMORROW, time: '16:30' }, tkB)).status, 404);
+  assert.equal(q.get('SELECT status FROM appointments WHERE id=?', a.id).status, 'new');
+  // перенос: занятое время и то же время — отказ; свободное — ок, статус снова «новая»
+  S.updateAppointment(a.id, { status: 'confirmed' }, 'Регистратура');
+  S.createAppointment({ name: 'Занято', phone: '+998901000499', date: TOMORROW, time: '17:00', staff_id: 4 });
+  assert.equal((await appApi('POST', `/api/app/appointments/${a.id}/move`, { date: TOMORROW, time: '17:00' }, tkA)).data.error, 'slot_taken');
+  assert.equal((await appApi('POST', `/api/app/appointments/${a.id}/move`, { date: TOMORROW, time: '16:00' }, tkA)).data.error, 'same_slot');
+  assert.equal((await appApi('POST', `/api/app/appointments/${a.id}/move`, { date: TOMORROW, time: '16:05' }, tkA)).data.error, 'bad_slot');
+  const n = fake.sent.length;
+  const mv = await appApi('POST', `/api/app/appointments/${a.id}/move`, { date: TOMORROW, time: '16:30' }, tkA);
+  assert.equal(mv.status, 200); assert.equal(mv.data.time, '16:30'); assert.equal(mv.data.status, 'new');
+  await fake.waitFor(() => since(n, ADMIN_CHAT, /Пациент перенёс запись/));
+  await fake.waitFor(() => since(n, 9301, /изменена/));
+  // отмена, повторная отмена, перенос отменённой
+  const n2 = fake.sent.length;
+  const cx = await appApi('POST', `/api/app/appointments/${a.id}/cancel`, {}, tkA);
+  assert.equal(cx.status, 200); assert.equal(cx.data.status, 'cancelled'); assert.equal(cx.data.can_change, false);
+  await fake.waitFor(() => since(n2, ADMIN_CHAT, /Пациент отменил запись/));
+  assert.ok(!since(n2, 9301, /отменена клиникой/), 'пациенту не пишем «отменена клиникой», когда отменил он сам');
+  assert.equal((await appApi('POST', `/api/app/appointments/${a.id}/cancel`, {}, tkA)).data.error, 'not_changeable');
+  assert.equal((await appApi('POST', `/api/app/appointments/${a.id}/move`, { date: TOMORROW, time: '18:30' }, tkA)).data.error, 'not_changeable');
+  assert.ok(q.get(`SELECT 1 x FROM activity WHERE text LIKE '%#${a.id}%' AND actor='Пациент (Telegram)'`), 'действия пациента попадают в журнал');
+});
+
+test('Mini App: подтверждение номера — только свой контакт; старые записи с этим номером подключаются', async () => {
+  const CH = 9401;
+  const old = S.createAppointment({ name: 'Сайт', phone: '+998901000501', date: TOMORROW, time: '19:00', staff_id: 5 }); // запись с сайта без Telegram
+  assert.equal(old.pt_chat_id, null);
+  fake.text(CH, '/start'); await fake.waitFor(() => fake.lastTo(CH, /Добро пожаловать/));
+  // чужой контакт (user_id другого человека) и контакт без user_id отклоняются
+  let n = fake.sent.length; fake.text(CH, '', { contact: { phone_number: '+998901000501', first_name: 'Сайт', user_id: 424242 } });
+  await fake.waitFor(() => since(n, CH, /не ваш контакт/));
+  n = fake.sent.length; fake.text(CH, '', { contact: { phone_number: '+998901000501', first_name: 'Сайт' } });
+  await fake.waitFor(() => since(n, CH, /не ваш контакт/));
+  assert.equal(q.get('SELECT phone_verified v FROM patients WHERE tg_id=?', CH).v, 0);
+  assert.equal(S.getAppointment(old.id).pt_chat_id, null);
+  // свой контакт
+  n = fake.sent.length; fake.text(CH, '', { contact: { phone_number: '901000501', first_name: 'Сайт', user_id: CH } });
+  const ok = await fake.waitFor(() => since(n, CH, /подтверждён/));
+  assert.match(ok.text, /Подключено записей: 1/);
+  const p = q.get('SELECT * FROM patients WHERE tg_id=?', CH);
+  assert.equal(p.phone, '+998901000501'); assert.equal(p.phone_verified, 1);
+  const adopted = S.getAppointment(old.id);
+  assert.equal(adopted.pt_chat_id, CH); assert.equal(adopted.patient_id, p.id);
+  const tk = await appLogin(CH); // и запись видна в кабинете
+  assert.equal((await appApi('GET', '/api/app/appointments', undefined, tk)).data.length, 1);
+  // смена номера в профиле снимает отметку «подтверждён»
+  assert.equal((await appApi('PUT', '/api/app/me', { phone: '+998901000599' }, tk)).data.patient.phone_verified, false);
+});
+
+test('бот для пациентов: меню с кнопками Mini App, команды по ролям, чат только после записи или подтверждения номера', async () => {
+  const CH = 9501;
+  let n = fake.sent.length; fake.text(CH, '/start');
+  const w = await fake.waitFor(() => since(n, CH, /Добро пожаловать/));
+  const keys = w.reply_markup.keyboard.flat();
+  assert.deepEqual(keys.filter((k) => k.web_app).map((k) => k.web_app.url), ['https://otalor.test/app/?tab=book', 'https://otalor.test/app/?tab=my', 'https://otalor.test/app/?tab=doctors']);
+  assert.ok(keys.some((k) => k.request_contact), 'есть кнопка «Подтвердить номер»');
+  await new Promise((r) => setTimeout(r, 1100)); // команды меню ограничены: не чаще раза в секунду на чат
+  n = fake.sent.length; fake.text(CH, '/book');
+  const b = await fake.waitFor(() => since(n, CH, /Откройте кабинет/));
+  assert.equal(b.reply_markup.inline_keyboard[0][0].web_app.url, 'https://otalor.test/app/?tab=book');
+  // без записи и без номера писать в клинику нельзя
+  const threads = q.get('SELECT COUNT(*) c FROM threads').c;
+  n = fake.sent.length; fake.text(CH, 'Здравствуйте, вопрос по приёму');
+  await fake.waitFor(() => since(n, CH, /подтвердите номер/));
+  assert.equal(q.get('SELECT COUNT(*) c FROM threads').c, threads);
+  // после подтверждения номера — можно
+  fake.text(CH, '', { contact: { phone_number: '+998901000601', first_name: 'Нодира', user_id: CH } });
+  await fake.waitFor(() => fake.lastTo(CH, /подтверждён/));
+  n = fake.sent.length; fake.text(CH, 'Здравствуйте, вопрос по приёму');
+  await fake.waitFor(() => since(n, CH, /Передали в клинику/));
+  assert.equal(q.get('SELECT COUNT(*) c FROM threads').c, threads + 1);
+  // команды: пациентские по умолчанию, у сотрудников — свои, кнопка меню — Mini App
+  const cmds = (pred) => fake.calls.filter((c) => c.method === 'setMyCommands' && pred(c.body));
+  assert.ok(cmds((b2) => !b2.scope && !b2.language_code).at(-1).body.commands.some((c) => c.command === 'book'));
+  assert.ok(cmds((b2) => b2.language_code === 'uz').length >= 1);
+  assert.ok(cmds((b2) => b2.scope?.chat_id === ADMIN_CHAT).at(-1).body.commands.some((c) => c.command === 'today'), 'сотрудник видит свои команды');
+  assert.ok(!cmds((b2) => !b2.scope && !b2.language_code).at(-1).body.commands.some((c) => c.command === 'today'), 'служебные команды не светятся всем');
+  const menu = fake.calls.filter((c) => c.method === 'setChatMenuButton' && !c.body.chat_id).at(-1).body.menu_button;
+  assert.equal(menu.type, 'web_app'); assert.equal(menu.web_app.url, 'https://otalor.test/app/');
+  // без https-адреса кнопки Mini App не показываем (Telegram их отклонит)
+  S.setSetting('public_url', 'http://localhost:3000');
+  await new Promise((r) => setTimeout(r, 1100));
+  n = fake.sent.length; fake.text(CH, '/book');
+  await fake.waitFor(() => since(n, CH, /https-адрес/));
+  await new Promise((r) => setTimeout(r, 1100));
+  n = fake.sent.length; fake.text(CH, '/start');
+  const w2 = await fake.waitFor(() => since(n, CH, /Добро пожаловать/));
+  assert.ok(!w2.reply_markup.keyboard.flat().some((k) => k.web_app));
+  S.setSetting('public_url', '');
+});
+
+test('Mini App: страница отдаётся с разрешением на фрейм Telegram, остальной сайт — по-прежнему запрещён во фреймах', async () => {
+  const app = await fetch(url + '/app/');
+  assert.equal(app.status, 200);
+  const csp = app.headers.get('content-security-policy');
+  assert.match(csp, /frame-ancestors [^;]*https:\/\/web\.telegram\.org/); assert.ok(!/frame-ancestors 'none'/.test(csp));
+  assert.match(csp, /script-src 'self' https:\/\/telegram\.org;/);
+  assert.equal(app.headers.get('x-frame-options'), null);
+  for (const f of ['app.js', 'app.css']) { const r = await fetch(`${url}/app/${f}`); assert.equal(r.status, 200); assert.equal(r.headers.get('x-frame-options'), null); }
+  assert.equal((await fetch(url + '/app')).status, 200);
+  const site = await fetch(url + '/');
+  assert.equal(site.headers.get('x-frame-options'), 'DENY'); assert.match(site.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal((await fetch(url + '/admin/')).headers.get('x-frame-options'), 'DENY');
+  assert.equal((await fetch(url + '/app/..%2fserver/db.js')).status, 404);
+  // скрипт сайта не пускает внешний telegram.org
+  assert.match(site.headers.get('content-security-policy'), /script-src 'self';/);
 });

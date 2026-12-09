@@ -7,6 +7,7 @@ import {
   setThreadStatus, listThreads, createNews, dashboardStats, logActivity, publicUrl,
 } from './services.js';
 import { notifyPrefs } from './auth.js';
+import { patientByTg, upsertPatient, setVerifiedPhone, adoptByPhone } from './patients.js';
 import { clinicNow, addDays, esc, minutes, nowISO, prettyPhone, normPhone, dowOf, sha256, randomToken, rateLimit } from './util.js';
 
 // Токен из админки приоритетнее переменной окружения. Нигде, кроме запросов к Telegram, не выводится.
@@ -107,7 +108,14 @@ export function createLinkCode(userId) {
   const username = botStatus().username;
   return { code, expires_in_min: 15, url: username ? `https://t.me/${username}?start=${code}` : null, bot_enabled: !!tok() };
 }
-export function unlinkUser(userId) { q.run('UPDATE users SET tg_chat_id=NULL, tg_username=NULL WHERE id=?', userId); }
+export function unlinkUser(userId) {
+  const u = q.get('SELECT tg_chat_id FROM users WHERE id=?', userId);
+  q.run('UPDATE users SET tg_chat_id=NULL, tg_username=NULL WHERE id=?', userId);
+  if (u?.tg_chat_id && running) { // чат бывшего сотрудника возвращается к меню пациента
+    api('deleteMyCommands', { scope: { type: 'chat', chat_id: u.tg_chat_id } }).catch(() => {});
+    api('setChatMenuButton', { chat_id: u.tg_chat_id, menu_button: { type: 'default' } }).catch(() => {});
+  }
+}
 
 function tryLink(chatId, from, code) {
   const key = `link:${chatId}`;
@@ -434,8 +442,17 @@ bus.on('appointment:new', async (a) => {
   for (const u of linkedUsers()) {
     if (!wants(u, 'appt')) continue;
     if (u.role === 'doctor' && (!u.staff_id || u.staff_id !== a.staff_id)) continue;
-    await send(u.tg_chat_id, `🔔 <b>Новая запись с сайта</b>\n\n${apptCard(a)}`, { reply_markup: apptButtons(a) });
+    await send(u.tg_chat_id, `🔔 <b>${a.source === 'app' ? 'Новая запись из Telegram' : 'Новая запись с сайта'}</b>\n\n${apptCard(a)}`, { reply_markup: apptButtons(a) });
   }
+});
+/* Запись из кабинета пациента уже привязана к его Telegram: подтверждаем в чате и сразу включаем напоминания. */
+bus.on('appointment:new', async (a) => {
+  try {
+    if (!running || a.source !== 'app' || !a.pt_chat_id) return;
+    const L = TXT[langOf(a)];
+    if (absMin(a.date, a.time) - nowAbs() <= (+getSettings().pt_day_h || 24) * 60) q.run('UPDATE appointments SET rem_day=1 WHERE id=?', a.id); // запись близко — эта карточка и есть первое напоминание
+    await send(a.pt_chat_id, `${L.booked}\n\n${ptCard(a)}\n\n${L.bookedTail}`, { reply_markup: ptButtons(a) });
+  } catch (e) { console.error('[bot] booked notify error:', e); }
 });
 bus.on('appointment:update', async (row, prev, actor) => {
   if (!running || !row || !prev) return;
@@ -537,7 +554,7 @@ async function tick() {
    Пациент нажимает кнопку «Напоминания в Telegram» после записи на сайте (ссылка t.me/<bot>?start=a_<секрет записи>).
    Секрет знает только тот, кто записывался, поэтому чужой чат к записи не подключить. По номеру телефона
    НЕ подписываем автоматически: телефон не проверяется, и чужой человек получал бы данные записи. */
-const PT_ACTOR = 'Пациент (Telegram)';
+export const PT_ACTOR = 'Пациент (Telegram)';
 const absMin = (date, time) => Date.parse(date + 'T00:00:00Z') / 60000 + minutes(time);
 const nowAbs = () => { const n = clinicNow(); return absMin(n.date, n.time); };
 
@@ -568,8 +585,8 @@ const TXT = {
     over: 'Эта запись уже прошла или отменена.', none: 'Активных записей, связанных с этим чатом, нет.', mine: '<b>Ваши записи:</b>',
     stop: 'Готово, напоминания отключены. Чат с клиникой работает по-прежнему. Включить напоминания снова: /on',
     on: 'Напоминания включены 🔔',
-    help: (ph) => `Я бот клиники <b>OTA LOR CLINIC</b>: напоминаю о приёме и передаю ваши сообщения в клинику.\n\n✍️ Просто напишите вопрос — ответим здесь.\n/my — ваши записи\n/stop — отключить напоминания (/on — включить)\n\nСрочно — звоните ${ph}.`,
-    helpAnon: (ph) => `Я бот-напоминалка клиники <b>OTA LOR CLINIC</b>. Чтобы получать напоминания и писать в клинику отсюда, запишитесь на сайте и нажмите «Напомнить мне в Telegram».\n\nВопросы — звоните ${ph}.`,
+    help: (ph) => `Я бот клиники <b>OTA LOR CLINIC</b>: напоминаю о приёме и передаю ваши сообщения в клинику.\n\n✍️ Просто напишите вопрос — ответим здесь.\n/book — записаться\n/doctors — врачи\n/my — ваши записи\n/phone — подтвердить номер\n/stop — отключить напоминания (/on — включить)\n\nСрочно — звоните ${ph}.`,
+    helpAnon: (ph) => `Я бот клиники <b>OTA LOR CLINIC</b>. Чтобы писать в клинику отсюда, подтвердите номер телефона (/phone) или запишитесь на приём (/book).\n\nВопросы — звоните ${ph}.`,
     ackOpen: '✉️ <b>Передали в клинику.</b> Ответим прямо здесь — обычно в течение нескольких минут.',
     ackClosed: (a, b) => `✉️ <b>Передали в клинику.</b> Сейчас нерабочее время (${a}–${b}) — ответим здесь, как только откроемся.`,
     urgent: '🚑 Это не экстренная связь. При затруднении дыхания или сильном кровотечении звоните 103.',
@@ -577,7 +594,15 @@ const TXT = {
     tooLong: 'Сообщение слишком длинное — до 2000 знаков. Разбейте на части, пожалуйста.',
     limit: (ph) => `Слишком много сообщений за час. Если срочно — позвоните: ${ph}.`,
     fromClinic: (name) => `💬 <b>OTA LOR CLINIC${name ? ` · ${name}` : ''}</b>`,
-    ptCx: '❌ <b>Пациент отменил запись</b>', ptMv: '🕒 <b>Пациент просит перенести запись</b> — свяжитесь с ним', ptOk: '📲 <b>Пациент подтвердил приход</b>',
+    menuBook: '📅 Записаться', menuMy: '🗂 Мои записи', menuDocs: '👨‍⚕️ Врачи', menuPhone: '📱 Подтвердить номер',
+    booked: '✅ <b>Вы записаны!</b>', bookedTail: 'Клиника подтвердит запись, а я напомню о приёме заранее. Изменить или отменить — в разделе «Мои записи».',
+    welcome: (ph) => `👋 <b>Добро пожаловать в OTA LOR CLINIC!</b>\n\nКнопки внизу открывают личный кабинет:\n📅 запись на приём онлайн\n👨‍⚕️ наши врачи\n🗂 ваши записи — перенос и отмена\n\nО приёме напомню заранее. Вопрос клинике — просто напишите сюда (после подтверждения номера или записи).\n\nТелефон: ${ph}`,
+    askPhone: 'Нажмите кнопку «📱 Подтвердить номер» внизу: Telegram передаст нам номер вашего аккаунта. После этого я покажу записи, сделанные по этому номеру, и вы сможете писать в клинику отсюда.',
+    phoneOk: (ph, n) => `✅ Номер <b>${ph}</b> подтверждён.${n ? ` Подключено записей: ${n} — напомню о них заранее.` : ''}`,
+    phoneForeign: '⛔ Это не ваш контакт. Нажмите кнопку «📱 Подтвердить номер» внизу — она отправляет номер именно вашего аккаунта.',
+    appOff: (ph) => `Онлайн-кабинет откроется, как только администратор укажет https-адрес сайта. Пока записывайтесь на сайте или по телефону ${ph}.`,
+    openApp: 'Откройте кабинет 👇', openBook: '📅 Записаться онлайн', openDocs: '👨‍⚕️ Смотреть врачей', openMy: '🗂 Мои записи',
+    ptCx: '❌ <b>Пациент отменил запись</b>', ptMvd: '🕒 <b>Пациент перенёс запись</b> — подтвердите её заново', ptMv: '🕒 <b>Пациент просит перенести запись</b> — свяжитесь с ним', ptOk: '📲 <b>Пациент подтвердил приход</b>',
   },
   uz: {
     head: 'OTA LOR CLINIC qabuliga yozilish', ok: '✅ Kelaman', mv: '🕒 Ko‘chirish', cx: '❌ Kela olmayman',
@@ -590,8 +615,8 @@ const TXT = {
     over: 'Bu yozilish o‘tib ketgan yoki bekor qilingan.', none: 'Bu chatga ulangan faol yozilishlar yo‘q.', mine: '<b>Yozilishlaringiz:</b>',
     stop: 'Tayyor, eslatmalar o‘chirildi. Klinika bilan chat avvalgidek ishlaydi. Qayta yoqish: /on',
     on: 'Eslatmalar yoqildi 🔔',
-    help: (ph) => `Men <b>OTA LOR CLINIC</b> botiman: qabul haqida eslataman va xabarlaringizni klinikaga yetkazaman.\n\n✍️ Savolingizni shunchaki yozing — shu yerda javob beramiz.\n/my — yozilishlaringiz\n/stop — eslatmalarni o‘chirish (/on — yoqish)\n\nShoshilinch bo‘lsa — ${ph} ga qo‘ng‘iroq qiling.`,
-    helpAnon: (ph) => `Men <b>OTA LOR CLINIC</b> klinikasining eslatma botiman. Eslatmalar olish va bu yerdan klinikaga yozish uchun saytda yoziling va «Telegramda eslatib tursin» tugmasini bosing.\n\nSavollar uchun ${ph} raqamiga qo‘ng‘iroq qiling.`,
+    help: (ph) => `Men <b>OTA LOR CLINIC</b> botiman: qabul haqida eslataman va xabarlaringizni klinikaga yetkazaman.\n\n✍️ Savolingizni shunchaki yozing — shu yerda javob beramiz.\n/book — yozilish\n/doctors — shifokorlar\n/my — yozilishlaringiz\n/phone — raqamni tasdiqlash\n/stop — eslatmalarni o‘chirish (/on — yoqish)\n\nShoshilinch bo‘lsa — ${ph} ga qo‘ng‘iroq qiling.`,
+    helpAnon: (ph) => `Men <b>OTA LOR CLINIC</b> klinikasining botiman. Klinikaga shu yerdan yozish uchun telefon raqamingizni tasdiqlang (/phone) yoki qabulga yoziling (/book).\n\nSavollar uchun ${ph} raqamiga qo‘ng‘iroq qiling.`,
     ackOpen: '✉️ <b>Klinikaga yubordik.</b> Javobni shu yerning o‘zida beramiz — odatda bir necha daqiqada.',
     ackClosed: (a, b) => `✉️ <b>Klinikaga yubordik.</b> Hozir ish vaqti emas (${a}–${b}) — ochilishimiz bilan shu yerda javob beramiz.`,
     urgent: '🚑 Bu shoshilinch aloqa emas. Nafas olish qiyinlashsa yoki qattiq qon ketsa, 103 ga qo‘ng‘iroq qiling.',
@@ -599,6 +624,14 @@ const TXT = {
     tooLong: 'Xabar juda uzun — 2000 belgigacha. Iltimos, qismlarga bo‘lib yuboring.',
     limit: (ph) => `Bir soatda juda ko‘p xabar. Shoshilinch bo‘lsa, qo‘ng‘iroq qiling: ${ph}.`,
     fromClinic: (name) => `💬 <b>OTA LOR CLINIC${name ? ` · ${name}` : ''}</b>`,
+    menuBook: '📅 Yozilish', menuMy: '🗂 Yozilishlarim', menuDocs: '👨‍⚕️ Shifokorlar', menuPhone: '📱 Raqamni tasdiqlash',
+    booked: '✅ <b>Siz yozildingiz!</b>', bookedTail: 'Klinika yozilishni tasdiqlaydi, men esa qabuldan oldin eslataman. O‘zgartirish yoki bekor qilish — «Yozilishlarim» bo‘limida.',
+    welcome: (ph) => `👋 <b>OTA LOR CLINIC ga xush kelibsiz!</b>\n\nPastdagi tugmalar shaxsiy kabinetni ochadi:\n📅 onlayn yozilish\n👨‍⚕️ shifokorlarimiz\n🗂 yozilishlaringiz — ko‘chirish va bekor qilish\n\nQabuldan oldin eslataman. Klinikaga savol — shu yerga yozing (raqamni tasdiqlagach yoki yozilgach).\n\nTelefon: ${ph}`,
+    askPhone: 'Pastdagi «📱 Raqamni tasdiqlash» tugmasini bosing: Telegram akkauntingiz raqamini bizga uzatadi. Shundan so‘ng shu raqam bo‘yicha yozilishlaringizni ko‘rsataman va klinikaga shu yerdan yoza olasiz.',
+    phoneOk: (ph, n) => `✅ <b>${ph}</b> raqami tasdiqlandi.${n ? ` Ulangan yozilishlar: ${n} — ular haqida oldindan eslataman.` : ''}`,
+    phoneForeign: '⛔ Bu sizning kontaktingiz emas. Pastdagi «📱 Raqamni tasdiqlash» tugmasini bosing — u aynan sizning akkaunt raqamingizni yuboradi.',
+    appOff: (ph) => `Onlayn kabinet administrator sayt uchun https-manzil kiritgach ochiladi. Hozircha saytda yoki ${ph} raqamiga qo‘ng‘iroq qilib yoziling.`,
+    openApp: 'Kabinetni oching 👇', openBook: '📅 Onlayn yozilish', openDocs: '👨‍⚕️ Shifokorlarni ko‘rish', openMy: '🗂 Yozilishlarim',
   },
 };
 const langOf = (a) => (a.lang === 'uz' ? 'uz' : 'ru');
@@ -625,7 +658,7 @@ async function linkPatient(chatId, token) {
   const L = TXT[langOf(a)], phone = getSettings().phone;
   if (a.pt_chat_id && a.pt_chat_id !== chatId) return send(chatId, `${L.busy} ${esc(phone)}`);
   if (!isActive(a)) return send(chatId, L.over);
-  q.run('UPDATE appointments SET pt_chat_id=?, pt_mute=0 WHERE id=?', chatId, a.id);
+  q.run('UPDATE appointments SET pt_chat_id=?, pt_mute=0, patient_id=COALESCE(patient_id, ?) WHERE id=?', chatId, patientByTg(chatId)?.id ?? null, a.id);
   clearState(chatId);
   const dayMin = (+getSettings().pt_day_h || 24) * 60;
   if (absMin(a.date, a.time) - nowAbs() <= dayMin) q.run('UPDATE appointments SET rem_day=1 WHERE id=?', a.id); // запись близко — эта карточка и есть первое напоминание
@@ -636,19 +669,82 @@ async function linkPatient(chatId, token) {
 
 const isOpenNow = (s, now = clinicNow()) => String(s.work_days).split(',').map(Number).includes(now.dow) && minutes(now.time) >= minutes(s.work_start) && minutes(now.time) < minutes(s.work_end);
 
+/** Меню пациента: кнопки Mini App (работают только по https) и «Подтвердить номер». */
+function ptMenu(lang) {
+  const L = TXT[lang], base = appBase();
+  const rows = base ? [[{ text: L.menuBook, web_app: { url: appUrl('book') } }, { text: L.menuMy, web_app: { url: appUrl('my') } }], [{ text: L.menuDocs, web_app: { url: appUrl('doctors') } }]] : [];
+  rows.push([{ text: L.menuPhone, request_contact: true }]);
+  return { keyboard: rows, resize_keyboard: true, is_persistent: true };
+}
+const openAppKb = (lang, tab, label) => kb([[{ text: label, web_app: { url: appUrl(tab) } }]]);
+
+/** Запись о пациенте для Telegram-аккаунта; язык нового берём из его записей (если есть), иначе из языка Telegram. */
+function ensurePatient(chatId, from = {}) {
+  const had = patientByTg(chatId);
+  const p = upsertPatient({ id: chatId, username: from.username, first_name: from.first_name, last_name: from.last_name, language_code: from.language_code });
+  if (had) return p;
+  const ap = q.get('SELECT lang FROM appointments WHERE pt_chat_id=? ORDER BY id DESC LIMIT 1', chatId);
+  if (ap && ap.lang !== p.lang) { q.run('UPDATE patients SET lang=? WHERE id=?', ap.lang, p.id); return { ...p, lang: ap.lang }; }
+  return p;
+}
+
+/** Команды пациента, доступные всем (в том числе без записей): /start, /book, /doctors, /phone, /help, /app. Возвращает true, если команда обработана. */
+async function patientCommand(chatId, msg, text) {
+  const cmd = text.split(/\s+/)[0].toLowerCase().replace(/@\w+$/, '');
+  const payload = text.split(/\s+/)[1] || '';
+  if (!['/start', '/book', '/doctors', '/phone', '/app', '/help', '/menu'].includes(cmd) || (cmd === '/start' && payload && payload !== 'phone')) return false;
+  const t = Date.now(); // не чаще раза в секунду на чат: меню не должно превращаться в спам-канал
+  if (t - (lastSeen.get(`cmd${chatId}`) || 0) < 1000) return true;
+  lastSeen.set(`cmd${chatId}`, t);
+  const p = ensurePatient(chatId, msg.from);
+  const lang = p.lang === 'uz' ? 'uz' : 'ru', L = TXT[lang], phone = esc(getSettings().phone);
+  if (cmd === '/phone' || payload === 'phone') { await send(chatId, L.askPhone, { reply_markup: ptMenu(lang) }); return true; }
+  if (cmd === '/help') { await send(chatId, L.help(phone), { reply_markup: ptMenu(lang) }); return true; }
+  if (cmd === '/book' || cmd === '/doctors' || cmd === '/app') {
+    if (!appBase()) { await send(chatId, L.appOff(phone)); return true; }
+    const tab = cmd === '/doctors' ? 'doctors' : cmd === '/app' ? 'my' : 'book';
+    await send(chatId, L.openApp, { reply_markup: openAppKb(lang, tab, cmd === '/doctors' ? L.openDocs : cmd === '/app' ? L.openMy : L.openBook) });
+    return true;
+  }
+  await send(chatId, L.welcome(phone), { reply_markup: ptMenu(lang) }); // /start, /menu
+  return true;
+}
+
+/** Контакт, присланный кнопкой «Подтвердить номер». Принимаем только карточку самого пользователя: её user_id совпадает с id отправителя. */
+async function handleContact(chatId, msg) {
+  if (!rateLimit(`contact:${chatId}`, 10, 600e3)) return;
+  const p = ensurePatient(chatId, msg.from);
+  const lang = p.lang === 'uz' ? 'uz' : 'ru', L = TXT[lang];
+  const updated = msg.from?.id === chatId ? setVerifiedPhone(chatId, msg.contact) : null;
+  if (!updated) return void (await send(chatId, L.phoneForeign, { reply_markup: ptMenu(lang) }));
+  const n = adoptByPhone(updated);
+  logActivity('Пациент', `Telegram-аккаунт подтвердил номер${n ? `, подключено записей: ${n}` : ''}`);
+  await send(chatId, L.phoneOk(esc(prettyPhone(updated.phone)), n), { reply_markup: ptMenu(lang) });
+}
+
+/** Сообщение персоналу и пациенту о действии в кабинете (отмена или перенос). */
+export async function notifyPatientAction(kind, row) {
+  if (!running) return;
+  await notifyStaffAbout(row, kind === 'cancelled' ? TXT.ru.ptCx : TXT.ru.ptMvd, false);
+  if (kind === 'moved' && row.pt_chat_id && !row.pt_mute) await send(row.pt_chat_id, `${TXT[langOf(row)].moved}\n\n${ptCard(row)}`, { reply_markup: ptButtons(row) });
+}
+
 /** Чат пациента с клиникой прямо в Telegram. Писать могут только чаты, подключённые по секретной ссылке записи (или уже имеющие обращение):
  *  иначе любой посторонний мог бы засыпать регистратуру сообщениями. */
 async function handlePatientText(chatId, text, msg = {}) {
-  const mine = q.all('SELECT id FROM appointments WHERE pt_chat_id=? ORDER BY date DESC, time DESC', chatId).map((r) => getAppointment(r.id));
+  const pat = patientByTg(chatId);
+  const mine = q.all('SELECT id FROM appointments WHERE pt_chat_id=? OR patient_id=? ORDER BY date DESC, time DESC', chatId, pat?.id ?? -1).map((r) => getAppointment(r.id));
   const thread = q.get('SELECT * FROM threads WHERE tg_chat_id=? ORDER BY id DESC LIMIT 1', chatId);
   const s = getSettings(), phone = esc(s.phone);
-  if (!mine.length && !thread) {
+  const known = mine.length || thread || pat?.phone_verified; // писать в клинику можно после записи или подтверждения номера: иначе любой мог бы засыпать регистратуру
+  const anon = () => {
     const t = Date.now(); // чужим чатам отвечаем не чаще раза в 3 секунды
     if (t - (lastSeen.get(chatId) || 0) < 3000) return;
     lastSeen.set(chatId, t);
-    return send(chatId, BOTH('helpAnon', phone));
-  }
-  const lang = mine[0] ? langOf(mine[0]) : thread.lang === 'uz' ? 'uz' : 'ru';
+    return send(chatId, pat ? TXT[pat.lang === 'uz' ? 'uz' : 'ru'].helpAnon(phone) : BOTH('helpAnon', phone));
+  };
+  if (!known && !pat) return anon();
+  const lang = pat ? pat.lang : mine[0] ? langOf(mine[0]) : thread.lang === 'uz' ? 'uz' : 'ru';
   const L = TXT[lang];
   const cmd = text.split(/\s+/)[0].toLowerCase().replace(/@\w+$/, '');
   if (text.startsWith('/')) {
@@ -662,10 +758,11 @@ async function handlePatientText(chatId, text, msg = {}) {
     }
     return send(chatId, L.help(phone));
   }
+  if (!known) return anon();
   if (!text) return send(chatId, L.textOnly); // фото, голосовые, стикеры
   if (text.length > 2000) return send(chatId, L.tooLong);
   if (!rateLimit(`ptchat:${chatId}`, 30, 3600e3)) return send(chatId, L.limit(phone));
-  const who = mine[0] || { name: thread.name, phone: thread.phone };
+  const who = mine[0] || (pat?.phone_verified ? pat : { name: thread.name, phone: thread.phone });
   const { newBurst } = addTelegramMessage(chatId, { name: who.name, phone: who.phone, lang }, text); // уведомление персоналу уходит через шину событий
   if (!newBurst) return;
   const open = isOpenNow(s);
@@ -756,12 +853,15 @@ async function handleUpdate(up) {
     const text = (msg.text || '').trim();
     const startM = /^\/start(?:@\w+)?\s+(\S+)/.exec(text);
     if (startM && startM[1].startsWith('a_')) return await linkPatient(chatId, startM[1].slice(2));
-    if (startM) {
+    if (startM && startM[1] !== 'phone') {
       const r = tryLink(chatId, msg.from, startM[1]);
       if (r.error) return send(chatId, `⛔ ${r.error}`);
+      setStaffUi(chatId);
       return send(chatId, `✅ <b>Готово!</b> Telegram подключён к аккаунту <b>${esc(r.user.name)}</b> (${ROLE_RU[r.user.role]}).\n\nМеню ниже. /help — что я умею.`, { reply_markup: menuMarkup(r.user) });
     }
     const u = userByChat(chatId);
+    if (!u && msg.contact) return await handleContact(chatId, msg);
+    if (!u && /^\/\w+/.test(text) && await patientCommand(chatId, msg, text)) return;
     if (!u) return await handlePatientText(chatId, text, msg);
     return await handleText(chatId, u, msg);
   } catch (e) {
@@ -783,6 +883,34 @@ async function pollLoop(g, signal) {
   }
 }
 
+const STAFF_COMMANDS = [
+  { command: 'today', description: 'Записи на сегодня' }, { command: 'tomorrow', description: 'Записи на завтра' }, { command: 'week', description: 'Неделя' },
+  { command: 'new', description: 'Заявки, ждущие подтверждения' }, { command: 'inbox', description: 'Обращения пациентов' }, { command: 'find', description: 'Найти пациента' },
+  { command: 'stats', description: 'Сводка' }, { command: 'news', description: 'Опубликовать новость' }, { command: 'settings', description: 'Уведомления' }, { command: 'help', description: 'Помощь' },
+];
+const PT_COMMANDS = {
+  ru: [{ command: 'book', description: 'Записаться на приём' }, { command: 'my', description: 'Мои записи' }, { command: 'doctors', description: 'Наши врачи' },
+    { command: 'phone', description: 'Подтвердить номер телефона' }, { command: 'stop', description: 'Отключить напоминания' }, { command: 'help', description: 'Помощь' }],
+  uz: [{ command: 'book', description: 'Qabulga yozilish' }, { command: 'my', description: 'Mening yozilishlarim' }, { command: 'doctors', description: 'Shifokorlarimiz' },
+    { command: 'phone', description: 'Telefon raqamini tasdiqlash' }, { command: 'stop', description: 'Eslatmalarni o‘chirish' }, { command: 'help', description: 'Yordam' }],
+};
+/** Адрес Mini App. Telegram принимает только https; для http-адреса (локальная разработка) кнопки приложения не показываем. */
+const appBase = () => { const u = publicUrl(); return /^https:\/\/[^\s/?#]+$/.test(u) ? `${u}/app/` : ''; };
+const appUrl = (tab) => `${appBase()}?tab=${tab}`;
+const setStaffUi = (chatId) => Promise.all([
+  api('setMyCommands', { commands: STAFF_COMMANDS, scope: { type: 'chat', chat_id: chatId } }),
+  api('setChatMenuButton', { chat_id: chatId, menu_button: { type: 'commands' } }),
+]).catch(() => {});
+/** Команды и кнопка меню для пациентов. Вызывается при запуске бота и при смене адреса сайта. */
+export async function refreshBotUi() {
+  if (!running) return;
+  const base = appBase();
+  await api('setMyCommands', { commands: PT_COMMANDS.ru }).catch(() => {});
+  await api('setMyCommands', { commands: PT_COMMANDS.uz, language_code: 'uz' }).catch(() => {});
+  await api('setChatMenuButton', { menu_button: base ? { type: 'web_app', text: 'Запись/Yozilish', web_app: { url: base } } : { type: 'commands' } }).catch(() => {});
+  for (const u of linkedUsers()) await setStaffUi(u.tg_chat_id);
+}
+
 export async function startBot() {
   if (!tok()) { console.log('[bot] токен не задан (Настройки → Telegram-бот или TELEGRAM_BOT_TOKEN) — Telegram-бот выключен.'); return; }
   stopBot();
@@ -791,16 +919,10 @@ export async function startBot() {
     me = await api('getMe', {}, { signal: ctl.signal });
     if (g !== gen) return;
     setSetting('bot_username', me.username || '');
-    await api('setMyCommands', {
-      commands: [
-        { command: 'today', description: 'Записи на сегодня' }, { command: 'tomorrow', description: 'Записи на завтра' }, { command: 'week', description: 'Неделя' },
-        { command: 'new', description: 'Заявки, ждущие подтверждения' }, { command: 'inbox', description: 'Обращения пациентов' }, { command: 'find', description: 'Найти пациента' },
-        { command: 'stats', description: 'Сводка' }, { command: 'news', description: 'Опубликовать новость' }, { command: 'settings', description: 'Уведомления' }, { command: 'help', description: 'Помощь' },
-      ],
-    }, { signal: ctl.signal }).catch(() => {});
     if (g !== gen) return;
     running = true;
     console.log(`[bot] запущен: @${me.username}`);
+    refreshBotUi().catch(() => {});
     pollLoop(g, ctl.signal);
     timer = setInterval(() => tick().catch((e) => console.error('[bot] tick error:', e)), 30000);
     timer.unref?.();
