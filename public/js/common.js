@@ -61,4 +61,4 @@ export function toast(msg) {
   el.textContent = msg; el.classList.add('show');
   clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3200);
 }
-export const spiralPath = () => $('#logo path')?.getAttribute('d') || '';
+export const spiralPath = () => $('#spiral path')?.getAttribute('d') || '';

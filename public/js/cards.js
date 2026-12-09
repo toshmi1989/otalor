@@ -1,7 +1,7 @@
 import { esc, fmtDate, getLang, pick, spiralPath } from './common.js';
 
 // [от, до, цвет текста поверх]
-export const GRAD = [['#ff6f4e', '#ffc857', '#0b1e2b'], ['#18b7a0', '#9be8d0', '#0b1e2b'], ['#1b4155', '#18b7a0', '#f7f1e7'], ['#ff9277', '#ff6f4e', '#0b1e2b'], ['#12303f', '#ff6f4e', '#f7f1e7']];
+export const GRAD = [['#31f7ae', '#4aa3ff', '#080c36'], ['#12c585', '#9dfbd9', '#080c36'], ['#1a2780', '#12c585', '#f2f5ff'], ['#7dffd2', '#31f7ae', '#080c36'], ['#0f1650', '#31f7ae', '#f2f5ff']];
 
 export function newsCard(n, i = 0) {
   const uz = getLang() === 'uz';

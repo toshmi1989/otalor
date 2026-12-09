@@ -129,7 +129,7 @@ function menuMarkup(u) {
 const MENU_CMD = { '📅 Сегодня': '/today', '📆 Завтра': '/tomorrow', '🗓 Неделя': '/week', '🆕 Новые заявки': '/new', '💬 Обращения': '/inbox', '🔎 Найти пациента': '/find', '📊 Сводка': '/stats', '⚙️ Настройки': '/settings', '❓ Помощь': '/help' };
 
 const HELP = (u) => [
-  `<b>otalor · помощь</b> (${ROLE_RU[u.role]})`,
+  `<b>OTA LOR CLINIC · помощь</b> (${ROLE_RU[u.role]})`,
   '',
   '📅 /today, /tomorrow, /week — расписание',
   isManager(u) ? '🆕 /new — заявки, ждущие подтверждения' : '',
@@ -553,7 +553,7 @@ function ptDate(date, lang) {
 }
 const TXT = {
   ru: {
-    head: 'Запись в otalor', ok: '✅ Приду', mv: '🕒 Перенести', cx: '❌ Не смогу',
+    head: 'Запись в OTA LOR CLINIC', ok: '✅ Приду', mv: '🕒 Перенести', cx: '❌ Не смогу',
     linked: '✅ <b>Напоминания подключены!</b>', linkedTail: 'Напомню заранее. Если планы изменились — нажмите «Не смогу», и время достанется другому пациенту.',
     day: '⏰ <b>Напоминаем о приёме</b>', soon: '⏰ <b>Скоро приём!</b>', confirmed: '✅ <b>Клиника подтвердила вашу запись</b>',
     moved: '🕒 <b>Ваша запись изменена</b>', cancelled: '❌ <b>Запись отменена клиникой.</b>', cancelledTail: (ph) => `Чтобы записаться снова — на сайте или по телефону ${ph}.`,
@@ -563,19 +563,19 @@ const TXT = {
     over: 'Эта запись уже прошла или отменена.', none: 'Активных записей, связанных с этим чатом, нет.', mine: '<b>Ваши записи:</b>',
     stop: 'Готово, напоминания отключены. Чат с клиникой работает по-прежнему. Включить напоминания снова: /on',
     on: 'Напоминания включены 🔔',
-    help: (ph) => `Я бот клиники <b>otalor</b>: напоминаю о приёме и передаю ваши сообщения в клинику.\n\n✍️ Просто напишите вопрос — ответим здесь.\n/my — ваши записи\n/stop — отключить напоминания (/on — включить)\n\nСрочно — звоните ${ph}.`,
-    helpAnon: (ph) => `Я бот-напоминалка клиники <b>otalor</b>. Чтобы получать напоминания и писать в клинику отсюда, запишитесь на сайте и нажмите «Напомнить мне в Telegram».\n\nВопросы — звоните ${ph}.`,
+    help: (ph) => `Я бот клиники <b>OTA LOR CLINIC</b>: напоминаю о приёме и передаю ваши сообщения в клинику.\n\n✍️ Просто напишите вопрос — ответим здесь.\n/my — ваши записи\n/stop — отключить напоминания (/on — включить)\n\nСрочно — звоните ${ph}.`,
+    helpAnon: (ph) => `Я бот-напоминалка клиники <b>OTA LOR CLINIC</b>. Чтобы получать напоминания и писать в клинику отсюда, запишитесь на сайте и нажмите «Напомнить мне в Telegram».\n\nВопросы — звоните ${ph}.`,
     ackOpen: '✉️ <b>Передали в клинику.</b> Ответим прямо здесь — обычно в течение нескольких минут.',
     ackClosed: (a, b) => `✉️ <b>Передали в клинику.</b> Сейчас нерабочее время (${a}–${b}) — ответим здесь, как только откроемся.`,
     urgent: '🚑 Это не экстренная связь. При затруднении дыхания или сильном кровотечении звоните 103.',
     textOnly: 'Пока принимаю только текстовые сообщения. Фото и документы можно показать врачу на приёме.',
     tooLong: 'Сообщение слишком длинное — до 2000 знаков. Разбейте на части, пожалуйста.',
     limit: (ph) => `Слишком много сообщений за час. Если срочно — позвоните: ${ph}.`,
-    fromClinic: (name) => `💬 <b>Клиника otalor${name ? ` · ${name}` : ''}</b>`,
+    fromClinic: (name) => `💬 <b>OTA LOR CLINIC${name ? ` · ${name}` : ''}</b>`,
     ptCx: '❌ <b>Пациент отменил запись</b>', ptMv: '🕒 <b>Пациент просит перенести запись</b> — свяжитесь с ним', ptOk: '📲 <b>Пациент подтвердил приход</b>',
   },
   uz: {
-    head: 'otalor qabuliga yozilish', ok: '✅ Kelaman', mv: '🕒 Ko‘chirish', cx: '❌ Kela olmayman',
+    head: 'OTA LOR CLINIC qabuliga yozilish', ok: '✅ Kelaman', mv: '🕒 Ko‘chirish', cx: '❌ Kela olmayman',
     linked: '✅ <b>Eslatmalar yoqildi!</b>', linkedTail: 'Qabuldan oldin eslatib qo‘yaman. Rejalaringiz o‘zgarsa — «Kela olmayman» tugmasini bosing, vaqt boshqa bemorga bo‘shaydi.',
     day: '⏰ <b>Qabul haqida eslatamiz</b>', soon: '⏰ <b>Qabul tez orada!</b>', confirmed: '✅ <b>Klinika yozilishingizni tasdiqladi</b>',
     moved: '🕒 <b>Yozilishingiz o‘zgartirildi</b>', cancelled: '❌ <b>Yozilish klinika tomonidan bekor qilindi.</b>', cancelledTail: (ph) => `Qayta yozilish uchun saytdan foydalaning yoki ${ph} raqamiga qo‘ng‘iroq qiling.`,
@@ -585,15 +585,15 @@ const TXT = {
     over: 'Bu yozilish o‘tib ketgan yoki bekor qilingan.', none: 'Bu chatga ulangan faol yozilishlar yo‘q.', mine: '<b>Yozilishlaringiz:</b>',
     stop: 'Tayyor, eslatmalar o‘chirildi. Klinika bilan chat avvalgidek ishlaydi. Qayta yoqish: /on',
     on: 'Eslatmalar yoqildi 🔔',
-    help: (ph) => `Men <b>otalor</b> klinikasi botiman: qabul haqida eslataman va xabarlaringizni klinikaga yetkazaman.\n\n✍️ Savolingizni shunchaki yozing — shu yerda javob beramiz.\n/my — yozilishlaringiz\n/stop — eslatmalarni o‘chirish (/on — yoqish)\n\nShoshilinch bo‘lsa — ${ph} ga qo‘ng‘iroq qiling.`,
-    helpAnon: (ph) => `Men <b>otalor</b> klinikasining eslatma botiman. Eslatmalar olish va bu yerdan klinikaga yozish uchun saytda yoziling va «Telegramda eslatib tursin» tugmasini bosing.\n\nSavollar uchun ${ph} raqamiga qo‘ng‘iroq qiling.`,
+    help: (ph) => `Men <b>OTA LOR CLINIC</b> botiman: qabul haqida eslataman va xabarlaringizni klinikaga yetkazaman.\n\n✍️ Savolingizni shunchaki yozing — shu yerda javob beramiz.\n/my — yozilishlaringiz\n/stop — eslatmalarni o‘chirish (/on — yoqish)\n\nShoshilinch bo‘lsa — ${ph} ga qo‘ng‘iroq qiling.`,
+    helpAnon: (ph) => `Men <b>OTA LOR CLINIC</b> klinikasining eslatma botiman. Eslatmalar olish va bu yerdan klinikaga yozish uchun saytda yoziling va «Telegramda eslatib tursin» tugmasini bosing.\n\nSavollar uchun ${ph} raqamiga qo‘ng‘iroq qiling.`,
     ackOpen: '✉️ <b>Klinikaga yubordik.</b> Javobni shu yerning o‘zida beramiz — odatda bir necha daqiqada.',
     ackClosed: (a, b) => `✉️ <b>Klinikaga yubordik.</b> Hozir ish vaqti emas (${a}–${b}) — ochilishimiz bilan shu yerda javob beramiz.`,
     urgent: '🚑 Bu shoshilinch aloqa emas. Nafas olish qiyinlashsa yoki qattiq qon ketsa, 103 ga qo‘ng‘iroq qiling.',
     textOnly: 'Hozircha faqat matnli xabarlarni qabul qilaman. Rasm va hujjatlarni qabulda shifokorga ko‘rsatishingiz mumkin.',
     tooLong: 'Xabar juda uzun — 2000 belgigacha. Iltimos, qismlarga bo‘lib yuboring.',
     limit: (ph) => `Bir soatda juda ko‘p xabar. Shoshilinch bo‘lsa, qo‘ng‘iroq qiling: ${ph}.`,
-    fromClinic: (name) => `💬 <b>otalor klinikasi${name ? ` · ${name}` : ''}</b>`,
+    fromClinic: (name) => `💬 <b>OTA LOR CLINIC${name ? ` · ${name}` : ''}</b>`,
   },
 };
 const langOf = (a) => (a.lang === 'uz' ? 'uz' : 'ru');

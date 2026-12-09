@@ -26,8 +26,8 @@ const STAFF = [
 
 const NEWS = [
   {
-    title_ru: 'otalor открывает двери: ЛОР-помощь с отцовской заботой',
-    title_uz: 'otalor eshiklarini ochdi: otalarcha g‘amxo‘rlik bilan LOR yordami',
+    title_ru: 'OTA LOR CLINIC открывает двери: ЛОР-помощь с отцовской заботой',
+    title_uz: 'OTA LOR CLINIC eshiklarini ochdi: otalarcha g‘amxo‘rlik bilan LOR yordami',
     excerpt_ru: 'Почему «ота» — это «отец», при чём тут «ото-» и что мы обещаем каждому пациенту.',
     excerpt_uz: '«Ota» so‘zi nimani anglatadi, «oto-» bilan nima aloqasi bor va har bir bemorga nimani va’da qilamiz.',
     body_ru: 'Название нашей клиники — это три смысла в одном слове.\n\n**Ота** по-узбекски — «отец». Так мы хотим относиться к каждому: внимательно, терпеливо и по-честному.\n\n**Ото-** — греческий корень «ухо», с которого начинается слово «отоларингология».\n\n**ЛОР** — наша профессия: ухо, горло, нос.\n\n## Что мы обещаем\n\n- Объяснять диагноз простым языком\n- Не назначать лишнего\n- Принимать по записи, без очередей в коридоре\n- Отвечать на ваши вопросы онлайн',
@@ -67,7 +67,7 @@ export function seedIfEmpty() {
     if (!q.get('SELECT COUNT(*) c FROM news').c) {
       NEWS.forEach((n, i) => {
         const at = new Date(Date.now() - n.days * 864e5).toISOString();
-        const slug = ['otalor-otkryvaet-dveri', 'kogda-rebenka-pokazat-loru', 'ne-chistite-ushi-vatnymi-palochkami'][i];
+        const slug = ['ota-lor-clinic-otkryvaet-dveri', 'kogda-rebenka-pokazat-loru', 'ne-chistite-ushi-vatnymi-palochkami'][i];
         q.run('INSERT INTO news(slug,title_ru,title_uz,excerpt_ru,excerpt_uz,body_ru,body_uz,published_at,created_at) VALUES(?,?,?,?,?,?,?,?,?)', slug, n.title_ru, n.title_uz, n.excerpt_ru, n.excerpt_uz, n.body_ru, n.body_uz, at, at);
       });
     }

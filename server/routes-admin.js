@@ -217,7 +217,7 @@ R.put('/api/admin/settings', async (req, res, ctx) => {
     if (b[k] === undefined) continue;
     const v = clip(b[k], 300);
     if (checks[k] && !checks[k].test(v)) throw new HttpError(400, `bad_${k}`);
-    if (['map_url', 'instagram', 'telegram_channel'].includes(k) && v && !/^https?:\/\//i.test(v)) throw new HttpError(400, `bad_${k}`);
+    if (['map_url', 'map_url_yandex', 'instagram', 'telegram_channel'].includes(k) && v && !/^https?:\/\//i.test(v)) throw new HttpError(400, `bad_${k}`);
     setSetting(k, v);
   }
   setSetting('setup_done', '1');

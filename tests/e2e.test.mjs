@@ -76,7 +76,7 @@ test('XSS: имя пациента не попадает в HTML как разм
   assert.ok(!r.data.includes('<script>alert(1)</script>'));
   assert.ok(r.data.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(r.data.includes('og:title'));
-  q.run(`UPDATE news SET title_ru=? WHERE slug=?`, 'otalor открывает двери: ЛОР-помощь с отцовской заботой', t);
+  q.run(`UPDATE news SET title_ru=? WHERE slug=?`, 'OTA LOR CLINIC открывает двери: ЛОР-помощь с отцовской заботой', t);
   // узбекская версия: даты написаны вручную (локаль uz-UZ есть не везде и давала «M12 9, Wed»)
   const uz = await api('GET', `/news/${t}`, undefined, { Cookie: 'lang=uz' });
   assert.match(uz.data, /\d{1,2}-(yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|sentabr|oktabr|noyabr|dekabr), \d{4}-yil/);
@@ -464,9 +464,9 @@ test('пациент: узбекский язык, /my, /stop, неизвест�
   assert.match(m.text, /bugun|ertaga|yak|dush|sesh|chor|pay|juma|shan/);
   assert.ok(m.reply_markup.inline_keyboard.flat().some((b) => /Kelaman/.test(b.text)));
   n = fake.sent.length; fake.text(5001, '/my');
-  await fake.waitFor(() => since(n, 5001, /otalor qabuliga yozilish/));
+  await fake.waitFor(() => since(n, 5001, /OTA LOR CLINIC qabuliga yozilish/));
   n = fake.sent.length; fake.text(5001, '/help');
-  await fake.waitFor(() => since(n, 5001, /klinikasi botiman/));
+  await fake.waitFor(() => since(n, 5001, /OTA LOR CLINIC<\/b> botiman/));
   n = fake.sent.length; fake.text(5001, '/stop');
   await fake.waitFor(() => since(n, 5001, /eslatmalar o‘chirildi/));
   assert.equal(S.getAppointment(a.id).pt_mute, 1); assert.equal(S.getAppointment(a.id).pt_chat_id, 5001);
@@ -531,7 +531,7 @@ test('чат в боте: сообщение → обращение у перс�
   // ответ регистратуры из Telegram (reply на уведомление)
   n = fake.sent.length;
   fake.text(ADMIN_CHAT, 'Приходите сегодня до 17:00, примем без записи.', { reply_to_message: { message_id: notice.message_id } });
-  const reply = await fake.waitFor(() => since(n, 6001, /Клиника otalor/));
+  const reply = await fake.waitFor(() => since(n, 6001, /OTA LOR CLINIC/));
   assert.match(reply.text, /без записи/);
   // ответ из веб-админки доходит туда же
   n = fake.sent.length;
@@ -579,7 +579,7 @@ test('чат в боте: узбекский язык и недоставлен�
   await fake.waitFor(() => since(n, 6201, /Klinikaga yubordik/));
   const th = threadOf(6201); assert.equal(th.lang, 'uz');
   n = fake.sent.length; S.addMessage(th.id, 'staff', 'Salom! Narxlar saytda.', q.get(`SELECT id FROM users WHERE login='admin'`).id, 'Тест');
-  await fake.waitFor(() => since(n, 6201, /otalor klinikasi/));
+  await fake.waitFor(() => since(n, 6201, /OTA LOR CLINIC/));
   // заблокировал бота → персонал предупреждён, что ответ не дошёл
   fake.blocked.add(6201); n = fake.sent.length;
   S.addMessage(th.id, 'staff', 'Вы тут?', null, 'Тест');
@@ -603,4 +603,16 @@ test('клиника работает 24/7: контакты по умолчан
   assert.equal(slots[0].time, '00:00'); assert.equal(slots.at(-1).time, '23:30');
   assert.ok(slots.every((s) => s.free));
   S.setSetting('work_end', '23:30'); // как в остальных тестах
+});
+
+test('карты: Google и Яндекс — обе ссылки отдаются сайту и валидируются', async () => {
+  const pub = (await api('GET', '/api/public')).data.settings;
+  assert.match(pub.map_url, /^https:\/\/maps\.app\.goo\.gl\//);
+  assert.match(pub.map_url_yandex, /^https:\/\/yandex\.uz\/maps\//);
+  assert.equal((await api('PUT', '/api/admin/settings', { map_url_yandex: 'javascript:alert(1)' })).data.error, 'bad_map_url_yandex');
+  assert.equal((await api('PUT', '/api/admin/settings', { map_url_yandex: 'https://yandex.uz/maps/-/CXHqZX5H' })).status, 200);
+  // бренд в SSR-странице новости — «OTA LOR CLINIC», а не старое «otalor»
+  const t = q.get('SELECT slug FROM news WHERE published=1 LIMIT 1').slug;
+  const page = (await api('GET', `/news/${t}`)).data;
+  assert.match(page, /OTA LOR CLINIC/); assert.ok(!/— otalor/.test(page));
 });

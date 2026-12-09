@@ -44,11 +44,11 @@ function ear() {
   function intro() {
     stop(); idx = -1; res = []; paint(); hz.textContent = '1000';
     msg.innerHTML = t('ear.calib0');
-    ctrl.replaceChildren(btn(t('ear.on'), 'btn-coral', calib));
+    ctrl.replaceChildren(btn(t('ear.on'), 'btn-neon', calib));
   }
   function calib() {
     tone(1000);
-    ctrl.replaceChildren(btn(t('ear.go'), 'btn-coral', () => { stop(); next(); }));
+    ctrl.replaceChildren(btn(t('ear.go'), 'btn-neon', () => { stop(); next(); }));
   }
   function next() {
     idx++;
@@ -59,7 +59,7 @@ function ear() {
     tone(FREQS[idx], 1800);
     msg.innerHTML = t('ear.q', { f: FREQS[idx] / 1000 });
     ctrl.replaceChildren(
-      btn(t('ear.hear'), 'btn-coral', () => { stop(); res[idx] = true; next(); }),
+      btn(t('ear.hear'), 'btn-neon', () => { stop(); res[idx] = true; next(); }),
       btn(t('ear.nohear'), 'btn-ghost', () => { stop(); res[idx] = false; finish(); }),
       btn(t('ear.replay'), 'btn-ghost', play),
     );

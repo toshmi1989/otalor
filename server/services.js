@@ -20,6 +20,7 @@ export const DEFAULT_SETTINGS = {
   instagram: '',
   telegram_channel: '',
   map_url: 'https://maps.app.goo.gl/VFZVivZrFgfwwmFc7',
+  map_url_yandex: 'https://yandex.uz/maps/-/CXHqZX5H',
   work_days: '0,1,2,3,4,5,6', // клиника работает круглосуточно (вывеска «24/7», Google Maps)
   work_start: '00:00',
   work_end: '24:00',
@@ -41,7 +42,7 @@ export function getSettings() {
 export function setSetting(key, value) {
   q.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(value ?? ''));
 }
-export const PUBLIC_SETTING_KEYS = ['phone', 'address_ru', 'address_uz', 'email', 'instagram', 'telegram_channel', 'map_url', 'work_days', 'work_start', 'work_end', 'slot_min', 'bot_username'];
+export const PUBLIC_SETTING_KEYS = ['phone', 'address_ru', 'address_uz', 'email', 'instagram', 'telegram_channel', 'map_url', 'map_url_yandex', 'work_days', 'work_start', 'work_end', 'slot_min', 'bot_username'];
 export const EDITABLE_SETTING_KEYS = [...PUBLIC_SETTING_KEYS.filter((k) => k !== 'bot_username'), 'digest_time', 'remind_min', 'nudge_min', 'pt_remind', 'pt_day_h', 'pt_soon_h'];
 
 export function logActivity(actor, text) {

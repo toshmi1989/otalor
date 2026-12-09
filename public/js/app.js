@@ -65,7 +65,8 @@ function renderContacts() {
   $('#cAddr').textContent = addr; $('#cHours').textContent = hours;
   $('#cPhone').textContent = s.phone; $('#cPhone').href = tel;
   $('#bookPhone').textContent = s.phone; $('#bookPhone').href = tel; $('#bookHours').textContent = hours;
-  $('#mapCard').href = s.map_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+  $('#mapGoogle').href = s.map_url || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`;
+  $('#mapYandex').href = s.map_url_yandex || `https://yandex.uz/maps/?text=${encodeURIComponent(addr)}`;
   $('#cMailRow').hidden = !s.email;
   if (s.email) { $('#cMail').textContent = s.email; $('#cMail').href = `mailto:${s.email}`; }
   $('#socials').innerHTML = [[s.telegram_channel, 'tg', 'Telegram'], [s.instagram, 'ig', 'Instagram']].filter(([u]) => u)

@@ -24,12 +24,12 @@ export async function dashboardView(el, app) {
     chart.innerHTML = bars;
 
     const total = Object.values(s.statuses).reduce((a, b) => a + b, 0) || 1;
-    const colors = { new: '#ff6f4e', confirmed: '#18b7a0', done: '#1b4155', cancelled: '#bdb7a8', noshow: '#c4381a' };
+    const colors = { new: '#31f7ae', confirmed: '#12c585', done: '#1a2780', cancelled: '#bdb7a8', noshow: '#c4381a' };
     const stack = h('div', { class: 'stack' }, Object.entries(s.statuses).map(([k, v]) => h('i', { style: { width: `${(v / total) * 100}%`, background: colors[k] }, title: `${STATUS[k]?.[0]}: ${v}` })));
 
     el.replaceChildren(
       pageTop('Обзор'),
-      !s.setup_done && state.user.role === 'admin' ? h('div', { class: 'banner' }, ic('alert'), h('div', { class: 'grow' }, h('b', {}, 'Заполните данные клиники. '), 'Сейчас на сайте демо-телефон, адрес и график — замените их на настоящие.'), h('a', { class: 'btn dark sm', href: '#/settings' }, 'Открыть настройки')) : null,
+      !s.setup_done && state.user.role === 'admin' ? h('div', { class: 'banner' }, ic('alert'), h('div', { class: 'grow' }, h('b', {}, 'Проверьте данные клиники. '), 'Телефон, адрес и круглосуточный график взяты с вывески и Google Maps — сверьте и сохраните в настройках, чтобы скрыть это сообщение.'), h('a', { class: 'btn dark sm', href: '#/settings' }, 'Открыть настройки')) : null,
       !s.bot.enabled && state.user.role === 'admin' ? h('div', { class: 'banner info' }, ic('tg'), h('div', { class: 'grow' }, h('b', {}, 'Telegram-бот выключен. '), 'Создайте бота в @BotFather и задайте переменную TELEGRAM_BOT_TOKEN на сервере — уведомления сотрудникам заработают.')) : null,
       h('div', { class: 'grid kpis' },
         h('a', { class: 'card kpi', href: '#/appointments?range=today' }, ic('cal'), h('small', {}, 'Записей сегодня'), h('b', {}, s.today)),
@@ -38,7 +38,7 @@ export async function dashboardView(el, app) {
         h('div', { class: 'card kpi' }, ic('clock'), h('small', {}, 'На 7 дней вперёд'), h('b', {}, s.week))),
       h('div', { class: 'grid two', style: { marginBottom: '16px' } },
         h('div', { class: 'card' }, h('h2', {}, 'Записи: две недели назад → неделя вперёд'), chart,
-          h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: '#1b4155' } }), 'прошлые'), h('span', {}, h('i', { style: { background: '#ffc857' } }), 'сегодня'), h('span', {}, h('i', { style: { background: '#ff6f4e' } }), 'будущие'))),
+          h('div', { class: 'legend' }, h('span', {}, h('i', { style: { background: '#1a2780' } }), 'прошлые'), h('span', {}, h('i', { style: { background: '#4aa3ff' } }), 'сегодня'), h('span', {}, h('i', { style: { background: '#31f7ae' } }), 'будущие'))),
         h('div', { class: 'card' }, h('h2', {}, 'Статусы заявок'), stack,
           h('ul', { class: 'list-plain' }, Object.entries(s.statuses).map(([k, v]) => h('li', {}, statusBadge(k), h('b', {}, v)))),
           h('h2', { style: { marginTop: '22px' } }, 'Популярные услуги'),

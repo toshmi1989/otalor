@@ -210,7 +210,7 @@ export async function settingsView(el) {
   h('div', { class: 'card form' }, h('h2', {}, 'Контакты на сайте'),
     h('div', { class: 'row' }, inp('phone', 'Телефон'), inp('email', 'Email (необязательно)', { type: 'email' })),
     h('div', { class: 'row' }, inp('address_ru', 'Адрес (RU)'), inp('address_uz', 'Адрес (UZ)')),
-    inp('map_url', 'Ссылка на карту (если пусто — поиск по адресу в Google Maps)', { type: 'url', placeholder: 'https://…' }),
+    h('div', { class: 'row' }, inp('map_url', 'Google Maps — ссылка (если пусто — поиск по адресу)', { type: 'url', placeholder: 'https://maps.app.goo.gl/…' }), inp('map_url_yandex', 'Яндекс Карты — ссылка (если пусто — поиск по адресу)', { type: 'url', placeholder: 'https://yandex.uz/maps/…' })),
     h('div', { class: 'row' }, inp('telegram_channel', 'Telegram-канал клиники (ссылка)', { type: 'url', placeholder: 'https://t.me/…' }), inp('instagram', 'Instagram (ссылка)', { type: 'url', placeholder: 'https://instagram.com/…' }))),
   h('div', { class: 'card form' }, h('h2', {}, 'График приёма (определяет свободные слоты в онлайн-записи)'),
     h('div', { class: 'field' }, h('label', {}, 'Рабочие дни'), dayBox),

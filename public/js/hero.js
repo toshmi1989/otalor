@@ -54,7 +54,7 @@ export function initHero(canvas, hintBtn) {
     }));
   }
 
-  function ripple(x, y, color = '255,111,78') { ripples.push({ x, y, r: 6, a: 0.65, c: color }); if (ripples.length > 14) ripples.shift(); }
+  function ripple(x, y, color = '49,247,174') { ripples.push({ x, y, r: 6, a: 0.65, c: color }); if (ripples.length > 14) ripples.shift(); }
 
   function frame(now) {
     const dt = Math.min(50, now - last); last = now; t += dt;
@@ -87,7 +87,7 @@ export function initHero(canvas, hintBtn) {
       const gx = ox + Math.cos(a) * rr, gy = oy + Math.sin(a) * rr;
       i ? ctx.lineTo(gx, gy) : ctx.moveTo(gx, gy);
     }
-    ctx.strokeStyle = 'rgba(155,232,208,.13)'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.strokeStyle = 'rgba(157, 251, 217,.13)'; ctx.lineWidth = 1.4; ctx.stroke();
 
     // частицы по спирали, разбитые на цветовые «корзины» (быстрее, чем красить каждую)
     const paths = Array.from({ length: BUCKETS }, () => new Path2D());
@@ -109,13 +109,13 @@ export function initHero(canvas, hintBtn) {
     }
     for (let b = 0; b < BUCKETS; b++) {
       const f = b / (BUCKETS - 1); // 0 — центр (мята), 1 — край (коралл)
-      const col = f < 0.5 ? mix([155, 232, 208], [255, 200, 87], f * 2) : mix([255, 200, 87], [255, 111, 78], (f - 0.5) * 2);
+      const col = f < 0.5 ? mix([157, 251, 217], [74, 163, 255], f * 2) : mix([74, 163, 255], [49, 247, 174], (f - 0.5) * 2);
       ctx.fillStyle = `rgba(${col},${(0.5 + f * 0.5).toFixed(2)})`;
       ctx.fill(paths[b]);
     }
     // ядро
     const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, R * 0.14);
-    g.addColorStop(0, 'rgba(155,232,208,.9)'); g.addColorStop(1, 'rgba(155,232,208,0)');
+    g.addColorStop(0, 'rgba(157, 251, 217,.9)'); g.addColorStop(1, 'rgba(157, 251, 217,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(ox, oy, R * 0.14, 0, 6.2832); ctx.fill();
 
     if (visible && !document.hidden) raf = requestAnimationFrame(frame); else raf = 0;
