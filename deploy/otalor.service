@@ -10,6 +10,8 @@ WorkingDirectory=/opt/otalor
 EnvironmentFile=/etc/otalor.env
 ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning server/index.js
 Restart=always
+# файлы базы (в ней лежит токен бота) доступны только пользователю сервиса
+UMask=0077
 RestartSec=3
 
 # Ограничения: процессу нужна запись только в data/ и uploads/

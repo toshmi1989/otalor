@@ -1,7 +1,7 @@
 // Бизнес-логика. Её используют и HTTP-роуты, и Telegram-бот — правила в одном месте.
 import { EventEmitter } from 'node:events';
 import { q } from './db.js';
-import { clinicNow, addDays, dowOf, minutes, hhmm, nowISO, normPhone, randomToken, clip, slugify } from './util.js';
+import { clinicNow, addDays, dowOf, minutes, hhmm, nowISO, normPhone, randomToken, clip, slugify, PUBLIC_URL } from './util.js';
 
 export const bus = new EventEmitter();
 bus.setMaxListeners(100);
@@ -33,6 +33,8 @@ export const DEFAULT_SETTINGS = {
   pt_soon_h: '2',      // второе — за N часов
   bot_username: '',
   setup_done: '0',
+  public_url: '',
+  bot_token: '', // секрет: не входит ни в PUBLIC_, ни в EDITABLE_SETTING_KEYS и никогда не отдаётся через API
 };
 export function getSettings() {
   const out = { ...DEFAULT_SETTINGS };
@@ -43,7 +45,9 @@ export function setSetting(key, value) {
   q.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(value ?? ''));
 }
 export const PUBLIC_SETTING_KEYS = ['phone', 'address_ru', 'address_uz', 'email', 'instagram', 'telegram_channel', 'map_url', 'map_url_yandex', 'work_days', 'work_start', 'work_end', 'slot_min', 'bot_username'];
-export const EDITABLE_SETTING_KEYS = [...PUBLIC_SETTING_KEYS.filter((k) => k !== 'bot_username'), 'digest_time', 'remind_min', 'nudge_min', 'pt_remind', 'pt_day_h', 'pt_soon_h'];
+export const EDITABLE_SETTING_KEYS = [...PUBLIC_SETTING_KEYS.filter((k) => k !== 'bot_username'), 'digest_time', 'remind_min', 'nudge_min', 'pt_remind', 'pt_day_h', 'pt_soon_h', 'public_url'];
+// Адрес сайта для ссылок бота, SEO и sitemap: настройка из админки, иначе переменная PUBLIC_URL.
+export const publicUrl = () => (getSettings().public_url || PUBLIC_URL).replace(/\/$/, '');
 
 export function logActivity(actor, text) {
   q.run('INSERT INTO activity(at, actor, text) VALUES(?,?,?)', nowISO(), actor, text);

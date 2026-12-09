@@ -3,10 +3,10 @@ import path from 'node:path';
 import { q, ROOT } from './db.js';
 import { Router, readBody, sendJSON, sendHTML, send, parseCookies, clientIp } from './http.js';
 import {
-  HttpError, getSettings, PUBLIC_SETTING_KEYS, slotsFor, createAppointment, createThread, getThreadByToken, threadMessages, addMessage,
+  HttpError, getSettings, publicUrl, PUBLIC_SETTING_KEYS, slotsFor, createAppointment, createThread, getThreadByToken, threadMessages, addMessage,
 } from './services.js';
 import { patientLink } from './bot.js';
-import { rateLimit, rateCheck, esc, PUBLIC_URL, clip, clinicNow } from './util.js';
+import { rateLimit, rateCheck, esc, clip, clinicNow } from './util.js';
 import { renderMd } from '../public/js/md.js';
 import { formatDate } from '../public/js/datefmt.js';
 
@@ -94,10 +94,10 @@ R.get('/news/:slug', (req, res, ctx) => {
   const lang = parseCookies(req).lang === 'uz' ? 'uz' : 'ru';
   const pick = (k) => (lang === 'uz' && n[`${k}_uz`]) || n[`${k}_ru`];
   const title = pick('title'), excerpt = pick('excerpt') || clip(pick('body').replace(/[#*_\n]+/g, ' '), 160);
-  const img = n.cover ? PUBLIC_URL + n.cover : '';
+  const img = n.cover ? publicUrl() + n.cover : '';
   const html = articleTpl()
     .replaceAll('{{lang}}', lang).replaceAll('{{title}}', esc(title)).replaceAll('{{excerpt}}', esc(excerpt))
-    .replaceAll('{{url}}', esc(`${PUBLIC_URL}/news/${n.slug}`)).replaceAll('{{image}}', esc(img))
+    .replaceAll('{{url}}', esc(`${publicUrl()}/news/${n.slug}`)).replaceAll('{{image}}', esc(img))
     .replaceAll('{{date}}', esc(fmtDate(n.published_at, lang))).replaceAll('{{iso}}', esc(n.published_at))
     .replace('{{cover}}', n.cover ? `<img class="art-cover" src="${esc(n.cover)}" alt="${esc(title)}">` : '')
     .replace('{{body}}', renderMd(pick('body')));
@@ -106,6 +106,6 @@ R.get('/news/:slug', (req, res, ctx) => {
 
 R.get('/sitemap.xml', (req, res) => {
   const urls = ['/', '/news', ...q.all('SELECT slug FROM news WHERE published=1 ORDER BY published_at DESC').map((r) => `/news/${r.slug}`)];
-  send(req, res, 200, `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${esc(PUBLIC_URL + u)}</loc></url>`).join('')}</urlset>`, { 'Content-Type': 'application/xml; charset=utf-8' });
+  send(req, res, 200, `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${esc(publicUrl() + u)}</loc></url>`).join('')}</urlset>`, { 'Content-Type': 'application/xml; charset=utf-8' });
 });
-R.get('/robots.txt', (req, res) => send(req, res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${PUBLIC_URL}/sitemap.xml\n`, { 'Content-Type': 'text/plain; charset=utf-8' }));
+R.get('/robots.txt', (req, res) => send(req, res, 200, `User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: ${publicUrl()}/sitemap.xml\n`, { 'Content-Type': 'text/plain; charset=utf-8' }));

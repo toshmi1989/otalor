@@ -1,24 +1,29 @@
 // Telegram-бот для сотрудников otalor. Работает через long polling, без внешних библиотек.
-// Включается, только если задан TELEGRAM_BOT_TOKEN.
+// Включается, только если задан токен: в админке (Настройки → Telegram-бот) или в переменной TELEGRAM_BOT_TOKEN.
 import { q } from './db.js';
 import { saveImage } from './files.js';
 import {
   addTelegramMessage, bus, getSettings, setSetting, getAppointment, updateAppointment, dayAppointments, slotsFor, addMessage, getThread, threadMessages,
-  setThreadStatus, listThreads, createNews, dashboardStats, logActivity,
+  setThreadStatus, listThreads, createNews, dashboardStats, logActivity, publicUrl,
 } from './services.js';
 import { notifyPrefs } from './auth.js';
 import { clinicNow, addDays, esc, minutes, nowISO, prettyPhone, normPhone, dowOf, sha256, randomToken, rateLimit } from './util.js';
 
-const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
+// Токен из админки приоритетнее переменной окружения. Нигде, кроме запросов к Telegram, не выводится.
+const tok = () => getSettings().bot_token || process.env.TELEGRAM_BOT_TOKEN || '';
+const tokSource = () => (getSettings().bot_token ? 'admin' : process.env.TELEGRAM_BOT_TOKEN ? 'env' : '');
 const API = (process.env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/$/, '');
-let me = null, running = false, stopFlag = false, offset = 0, timer = null;
+let me = null, running = false, gen = 0, ctl = null, offset = 0, timer = null;
 
-export const botStatus = () => ({ enabled: !!TOKEN, running, username: me?.username || getSettings().bot_username || '' });
+export const botStatus = () => {
+  const t = tok();
+  return { enabled: !!t, running, username: me?.username || getSettings().bot_username || '', source: tokSource(), hint: t ? `…${t.slice(-4)}` : '' };
+};
 
 /* ---------- низкоуровневый API ---------- */
-async function api(method, params = {}, { timeoutMs = 30000 } = {}) {
-  const res = await fetch(`${API}/bot${TOKEN}/${method}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params), signal: AbortSignal.timeout(timeoutMs),
+async function api(method, params = {}, { timeoutMs = 30000, signal, token = tok() } = {}) {
+  const res = await fetch(`${API}/bot${token}/${method}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params), signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs),
   });
   const data = await res.json().catch(() => ({}));
   if (!data.ok) { const e = new Error(`${method}: ${data.description || res.status}`); e.code = data.error_code; throw e; }
@@ -100,7 +105,7 @@ export function createLinkCode(userId) {
   const code = 'L' + sha256(`${userId}:${Date.now()}:${Math.random()}`).slice(0, 9).toUpperCase();
   q.run('UPDATE users SET link_code=?, link_code_exp=? WHERE id=?', code, new Date(Date.now() + 15 * 60e3).toISOString(), userId);
   const username = botStatus().username;
-  return { code, expires_in_min: 15, url: username ? `https://t.me/${username}?start=${code}` : null, bot_enabled: !!TOKEN };
+  return { code, expires_in_min: 15, url: username ? `https://t.me/${username}?start=${code}` : null, bot_enabled: !!tok() };
 }
 export function unlinkUser(userId) { q.run('UPDATE users SET tg_chat_id=NULL, tg_username=NULL WHERE id=?', userId); }
 
@@ -352,7 +357,7 @@ async function replyToThread(chatId, u, threadId, text) {
 async function newsPhoto(chatId, st, msg) {
   try {
     const file = await api('getFile', { file_id: msg.photo[msg.photo.length - 1].file_id });
-    const res = await fetch(`${API}/file/bot${TOKEN}/${file.file_path}`, { signal: AbortSignal.timeout(30000) });
+    const res = await fetch(`${API}/file/bot${tok()}/${file.file_path}`, { signal: AbortSignal.timeout(30000) });
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length > 5 * 1024 * 1024) return send(chatId, 'Фото слишком большое (до 5 МБ).');
     const cover = saveImage(buf);
@@ -401,7 +406,7 @@ async function handleCallback(cb) {
         const n = createNews({ ...st.data, published: action === 'pub' }, `${u.name} (Telegram)`);
         clearState(chatId);
         await answer(cb.id, action === 'pub' ? 'Опубликовано' : 'Сохранено');
-        return send(chatId, action === 'pub' ? `🚀 Опубликовано: ${esc(process.env.PUBLIC_URL || '')}/news/${n.slug}` : '💾 Сохранено как черновик. Опубликовать можно в админ-панели (добавьте перевод на узбекский).');
+        return send(chatId, action === 'pub' ? `🚀 Опубликовано: ${esc(publicUrl())}/news/${n.slug}` : '💾 Сохранено как черновик. Опубликовать можно в админ-панели (добавьте перевод на узбекский).');
       }
     }
     if (kind === 'b' && can(u, 'broadcast')) {
@@ -538,7 +543,7 @@ const nowAbs = () => { const n = clinicNow(); return absMin(n.date, n.time); };
 
 export function patientLink(a) {
   const username = botStatus().username;
-  if (!TOKEN || !username) return null;
+  if (!tok() || !username) return null;
   let token = a.pt_token;
   if (!token) { token = randomToken(12); q.run('UPDATE appointments SET pt_token=? WHERE id=?', token, a.id); } // записи, созданные до обновления
   return `https://t.me/${username}?start=a_${token}`;
@@ -764,24 +769,27 @@ async function handleUpdate(up) {
   }
 }
 
-async function pollLoop() {
-  while (!stopFlag) {
+async function pollLoop(g, signal) {
+  while (g === gen) {
     try {
-      const updates = await api('getUpdates', { offset, timeout: 25, allowed_updates: ['message', 'callback_query'] }, { timeoutMs: 40000 });
+      const updates = await api('getUpdates', { offset, timeout: 25, allowed_updates: ['message', 'callback_query'] }, { timeoutMs: 40000, signal });
+      if (g !== gen) break;
       for (const up of updates) { offset = up.update_id + 1; await handleUpdate(up); }
     } catch (e) {
-      if (stopFlag) break;
+      if (g !== gen) break;
       console.error('[bot] poll error:', e.message);
       await new Promise((r) => setTimeout(r, 5000));
     }
   }
-  running = false;
 }
 
 export async function startBot() {
-  if (!TOKEN) { console.log('[bot] TELEGRAM_BOT_TOKEN не задан — Telegram-бот выключен.'); return; }
+  if (!tok()) { console.log('[bot] токен не задан (Настройки → Telegram-бот или TELEGRAM_BOT_TOKEN) — Telegram-бот выключен.'); return; }
+  stopBot();
+  const g = gen; ctl = new AbortController(); offset = 0;
   try {
-    me = await api('getMe');
+    me = await api('getMe', {}, { signal: ctl.signal });
+    if (g !== gen) return;
     setSetting('bot_username', me.username || '');
     await api('setMyCommands', {
       commands: [
@@ -789,15 +797,37 @@ export async function startBot() {
         { command: 'new', description: 'Заявки, ждущие подтверждения' }, { command: 'inbox', description: 'Обращения пациентов' }, { command: 'find', description: 'Найти пациента' },
         { command: 'stats', description: 'Сводка' }, { command: 'news', description: 'Опубликовать новость' }, { command: 'settings', description: 'Уведомления' }, { command: 'help', description: 'Помощь' },
       ],
-    }).catch(() => {});
-    running = true; stopFlag = false;
+    }, { signal: ctl.signal }).catch(() => {});
+    if (g !== gen) return;
+    running = true;
     console.log(`[bot] запущен: @${me.username}`);
-    pollLoop();
+    pollLoop(g, ctl.signal);
     timer = setInterval(() => tick().catch((e) => console.error('[bot] tick error:', e)), 30000);
     timer.unref?.();
   } catch (e) {
-    console.error('[bot] не удалось запустить:', e.message);
+    if (g === gen) console.error('[bot] не удалось запустить:', e.message);
   }
 }
-export function stopBot() { stopFlag = true; running = false; if (timer) clearInterval(timer); }
+export function stopBot() { gen++; running = false; ctl?.abort(); ctl = null; if (timer) clearInterval(timer); timer = null; }
+
+/* Подключение бота из админки: токен проверяется у Telegram (getMe), сохраняется и бот перезапускается. */
+const TOKEN_RE = /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/;
+export async function connectBot(token) {
+  token = String(token || '').trim();
+  if (!TOKEN_RE.test(token)) { const e = new Error('bad_token_format'); e.status = 400; throw e; }
+  let info;
+  try { info = await api('getMe', {}, { token, timeoutMs: 10000 }); } catch (e) {
+    const err = new Error(e.code === 401 || e.code === 404 ? 'token_rejected' : 'telegram_unreachable'); err.status = err.message === 'token_rejected' ? 400 : 502; throw err;
+  }
+  setSetting('bot_token', token);
+  setSetting('bot_username', info.username || '');
+  await startBot();
+  return botStatus();
+}
+export async function disconnectBot() {
+  setSetting('bot_token', ''); setSetting('bot_username', '');
+  stopBot(); me = null;
+  if (tok()) await startBot(); // осталась переменная окружения — работаем с ней
+  return botStatus();
+}
 export const _tick = tick; // для тестов

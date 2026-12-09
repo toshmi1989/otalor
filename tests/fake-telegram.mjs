@@ -4,14 +4,16 @@ import http from 'node:http';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 export class FakeTelegram {
-  constructor(token) { this.token = token; this.queue = []; this.sent = []; this.edits = []; this.answers = []; this.mid = 100; this.uid = 1; this.pollers = []; this.blocked = new Set(); }
+  constructor(token) { this.token = token; this.tokens = new Set([token]); this.queue = []; this.sent = []; this.edits = []; this.answers = []; this.mid = 100; this.uid = 1; this.pollers = []; this.blocked = new Set(); }
   async start() {
     this.server = http.createServer(async (req, res) => {
       const chunks = []; for await (const c of req) chunks.push(c);
       const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
       const url = req.url;
-      if (url.startsWith(`/file/bot${this.token}/`)) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }
-      const m = new RegExp(`^/bot${this.token}/(\\w+)`).exec(url);
+      const fm = /^\/file\/bot([^/]+)\//.exec(url);
+      if (fm && this.tokens.has(fm[1])) { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(PNG); }
+      const mm = /^\/bot([^/]+)\/(\w+)/.exec(url);
+      const m = mm && this.tokens.has(mm[1]) ? [mm[0], mm[2]] : null;
       const ok = (result) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ ok: true, result })); };
       if (!m) { res.writeHead(401); return res.end(JSON.stringify({ ok: false, description: 'Unauthorized', error_code: 401 })); }
       switch (m[1]) {
@@ -37,6 +39,7 @@ export class FakeTelegram {
     this.base = `http://127.0.0.1:${this.server.address().port}`;
     return this.base;
   }
+  accept(token) { this.tokens.add(token); }
   push(update) { this.queue.push({ update_id: this.uid++, ...update }); const w = this.pollers.shift(); w?.(); }
   text(chatId, text, extra = {}) { this.push({ message: { message_id: ++this.mid, chat: { id: chatId, type: 'private' }, from: { id: chatId, username: `u${chatId}` }, text, ...extra } }); }
   photo(chatId) { this.push({ message: { message_id: ++this.mid, chat: { id: chatId, type: 'private' }, from: { id: chatId }, photo: [{ file_id: 'a', width: 90 }, { file_id: 'b', width: 800 }] } }); }

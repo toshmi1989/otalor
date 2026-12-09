@@ -616,3 +616,54 @@ test('карты: Google и Яндекс — обе ссылки отдаютс�
   const page = (await api('GET', `/news/${t}`)).data;
   assert.match(page, /OTA LOR CLINIC/); assert.ok(!/— otalor/.test(page));
 });
+
+/* ---------------- Telegram-бот и адрес сайта из админки ---------------- */
+test('токен бота: подключение из админки, секрет не утекает, смена и отключение перезапускают бота', async () => {
+  const NEW = '987654321:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0';
+  const st0 = (await api('GET', '/api/admin/settings')).data.bot;
+  assert.equal(st0.source, 'env'); assert.equal(st0.enabled, true);
+
+  // без входа и с кривым токеном — отказ
+  assert.equal((await api('POST', '/api/admin/telegram/token', { token: NEW }, { Cookie: '' })).status, 401);
+  assert.equal((await api('POST', '/api/admin/telegram/token', { token: 'abc' })).data.error, 'bad_token_format');
+  assert.equal((await api('POST', '/api/admin/telegram/token', { token: NEW })).data.error, 'token_rejected'); // Telegram его не знает
+
+  // подключаем: Telegram «знает» новый токен, а старый больше не принимает
+  fake.accept(NEW); fake.tokens.delete(TOKEN);
+  const ok = await api('POST', '/api/admin/telegram/token', { token: NEW });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.data.source, 'admin'); assert.equal(ok.data.username, 'otalor_test_bot'); assert.equal(ok.data.hint, '…saw0'); assert.equal(ok.data.running, true);
+
+  // секрет не отдаётся ни одним ручным или публичным запросом
+  for (const p of ['/api/public', '/api/admin/settings', '/api/admin/stats', '/api/admin/me', '/api/admin/users', '/api/admin/staff']) {
+    const body = JSON.stringify((await api('GET', p)).data);
+    assert.ok(!body.includes('AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0') && !body.includes('bot_token'), `токен утёк через ${p}`);
+  }
+  assert.ok(!JSON.stringify(q.all('SELECT * FROM activity')).includes('AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0'), 'токен попал в журнал действий');
+  // PUT /settings не может записать токен в обход проверки
+  await api('PUT', '/api/admin/settings', { bot_token: 'evil' });
+  assert.equal(S.getSettings().bot_token, NEW);
+
+  // бот действительно опрашивает Telegram уже с новым токеном (со старым был бы 401)
+  fake.text(777001, 'здравствуйте');
+  await fake.waitFor(() => fake.lastTo(777001));
+
+  // отключаем: возвращаемся к токену из переменной окружения
+  fake.tokens.add(TOKEN); fake.tokens.delete(NEW);
+  const off = await api('DELETE', '/api/admin/telegram/token');
+  assert.equal(off.status, 200); assert.equal(off.data.source, 'env'); assert.equal(off.data.running, true);
+  assert.equal(S.getSettings().bot_token, '');
+  fake.sent.length = 0;
+  fake.text(777002, 'ещё раз');
+  await fake.waitFor(() => fake.lastTo(777002));
+});
+
+test('адрес сайта из админки: валидация и применение в robots.txt', async () => {
+  assert.equal((await api('PUT', '/api/admin/settings', { public_url: 'ftp://clinic.uz' })).data.error, 'bad_public_url');
+  assert.equal((await api('PUT', '/api/admin/settings', { public_url: 'https://clinic.uz/путь' })).data.error, 'bad_public_url');
+  assert.equal((await api('PUT', '/api/admin/settings', { public_url: 'https://clinic.uz/' })).status, 200);
+  assert.equal(S.getSettings().public_url, 'https://clinic.uz'); // слэш в конце срезан
+  assert.match((await api('GET', '/robots.txt')).data, /Sitemap: https:\/\/clinic\.uz\/sitemap\.xml/);
+  assert.equal((await api('PUT', '/api/admin/settings', { public_url: '' })).status, 200);
+  assert.match((await api('GET', '/robots.txt')).data, /Sitemap: https:\/\/otalor\.test\/sitemap\.xml/); // вернулось к PUBLIC_URL
+});

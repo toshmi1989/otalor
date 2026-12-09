@@ -6,8 +6,8 @@ import {
   listThreads, getThread, threadMessages, addMessage, setThreadStatus, dashboardStats, logActivity, uniqueSlug,
 } from './services.js';
 import { login, logout, publicUser, createUser, ROLES, hashPassword, verifyPassword, notifyPrefs } from './auth.js';
-import { botStatus, createLinkCode, unlinkUser, broadcastToStaff, patientLink } from './bot.js';
-import { nowISO, clip, clinicNow } from './util.js';
+import { botStatus, createLinkCode, unlinkUser, broadcastToStaff, patientLink, connectBot, disconnectBot } from './bot.js';
+import { nowISO, clip, clinicNow, rateLimit } from './util.js';
 
 export const adminRouter = new Router();
 const R = adminRouter;
@@ -202,7 +202,7 @@ R.post('/api/admin/upload', async (req, res, ctx) => {
 R.get('/api/admin/settings', (req, res, ctx) => {
   need(ctx, 'admin');
   const s = getSettings();
-  sendJSON(req, res, 200, Object.fromEntries(EDITABLE_SETTING_KEYS.map((k) => [k, s[k]])));
+  sendJSON(req, res, 200, { ...Object.fromEntries(EDITABLE_SETTING_KEYS.map((k) => [k, s[k]])), bot: botStatus() }); // токен бота сюда не попадает: только статус и последние 4 символа
 });
 R.put('/api/admin/settings', async (req, res, ctx) => {
   need(ctx, 'admin');
@@ -217,12 +217,33 @@ R.put('/api/admin/settings', async (req, res, ctx) => {
     if (b[k] === undefined) continue;
     const v = clip(b[k], 300);
     if (checks[k] && !checks[k].test(v)) throw new HttpError(400, `bad_${k}`);
-    if (['map_url', 'map_url_yandex', 'instagram', 'telegram_channel'].includes(k) && v && !/^https?:\/\//i.test(v)) throw new HttpError(400, `bad_${k}`);
+    if (['map_url', 'map_url_yandex', 'instagram', 'telegram_channel', 'public_url'].includes(k) && v && !/^https?:\/\//i.test(v)) throw new HttpError(400, `bad_${k}`);
+    if (k === 'public_url') { // только адрес сайта: https://домен без пути
+      const base = v.replace(/\/+$/, '');
+      if (base && !/^https?:\/\/[^\s/?#]+$/i.test(base)) throw new HttpError(400, 'bad_public_url');
+      setSetting(k, base); continue;
+    }
     setSetting(k, v);
   }
   setSetting('setup_done', '1');
   logActivity(actorOf(ctx), 'Обновлены настройки клиники');
   sendJSON(req, res, 200, { ok: true });
+});
+
+/* ---------- Telegram-бот: токен хранится в настройках, наружу не отдаётся ---------- */
+R.post('/api/admin/telegram/token', async (req, res, ctx) => {
+  need(ctx, 'admin');
+  if (!rateLimit(`tgtoken:${ctx.user.id}`, 10, 3600e3)) throw new HttpError(429, 'too_many');
+  const b = await json(req);
+  const st = await connectBot(b.token).catch((e) => { throw e instanceof HttpError ? e : new HttpError(e.status || 500, e.message); });
+  logActivity(actorOf(ctx), `Подключён Telegram-бот @${st.username}`);
+  sendJSON(req, res, 200, st);
+});
+R.delete('/api/admin/telegram/token', async (req, res, ctx) => {
+  need(ctx, 'admin');
+  const st = await disconnectBot();
+  logActivity(actorOf(ctx), 'Telegram-бот отключён');
+  sendJSON(req, res, 200, st);
 });
 
 /* ---------- сотрудники (учётные записи) и Telegram ---------- */

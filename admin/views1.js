@@ -30,7 +30,7 @@ export async function dashboardView(el, app) {
     el.replaceChildren(
       pageTop('Обзор'),
       !s.setup_done && state.user.role === 'admin' ? h('div', { class: 'banner' }, ic('alert'), h('div', { class: 'grow' }, h('b', {}, 'Проверьте данные клиники. '), 'Телефон, адрес и круглосуточный график взяты с вывески и Google Maps — сверьте и сохраните в настройках, чтобы скрыть это сообщение.'), h('a', { class: 'btn dark sm', href: '#/settings' }, 'Открыть настройки')) : null,
-      !s.bot.enabled && state.user.role === 'admin' ? h('div', { class: 'banner info' }, ic('tg'), h('div', { class: 'grow' }, h('b', {}, 'Telegram-бот выключен. '), 'Создайте бота в @BotFather и задайте переменную TELEGRAM_BOT_TOKEN на сервере — уведомления сотрудникам заработают.')) : null,
+      !s.bot.enabled && state.user.role === 'admin' ? h('div', { class: 'banner info' }, ic('tg'), h('div', { class: 'grow' }, h('b', {}, 'Telegram-бот выключен. '), 'Создайте бота в @BotFather и вставьте токен в Настройки → Telegram-бот — уведомления сотрудникам заработают.'), h('a', { class: 'btn dark sm', href: '#/settings' }, 'Подключить')) : null,
       h('div', { class: 'grid kpis' },
         h('a', { class: 'card kpi', href: '#/appointments?range=today' }, ic('cal'), h('small', {}, 'Записей сегодня'), h('b', {}, s.today)),
         h('a', { class: `card kpi ${s.pending ? 'hot' : ''}`, href: '#/appointments?status=new' }, ic('bell'), h('small', {}, 'Ждут подтверждения'), h('b', {}, s.pending)),
@@ -102,7 +102,7 @@ export async function appointmentsView(el, app) {
       h('button', { class: 'btn sm', type: 'button', onclick: async () => {
         try {
           const r = await api(`/api/admin/appointments/${a.id}/tg-link`);
-          if (!r.url) return toast('Бот не настроен: задайте TELEGRAM_BOT_TOKEN', 'err');
+          if (!r.url) return toast('Бот не подключён: Настройки → Telegram-бот', 'err');
           await navigator.clipboard?.writeText(r.url); toast('Ссылка скопирована — отправьте её пациенту');
         } catch (ex) { toast(ex.message, 'err'); }
       } }, ic('copy'), 'Скопировать ссылку для пациента'));

@@ -41,7 +41,7 @@ if [ ! -f /etc/otalor.env ]; then
   NEWPASS=$(head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 16)
   sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=$NEWPASS|" /etc/otalor.env
   echo "    Создан /etc/otalor.env. Пароль первого входа (логин admin): $NEWPASS"
-  echo "    Впишите TELEGRAM_BOT_TOKEN в /etc/otalor.env и выполните: systemctl restart otalor"
+  echo "    Токен Telegram-бота вводится в админке: Настройки → Telegram-бот (после входа)"
 else
   echo "    /etc/otalor.env уже есть — не трогаю"
 fi

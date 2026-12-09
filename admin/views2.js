@@ -140,7 +140,7 @@ export async function usersView(el, app) {
       const r = await api(`/api/admin/users/${u.id}/link-code`, { method: 'POST' });
       const full = r.url || `/start ${r.code}`;
       const m = modal({ title: `Подключить Telegram: ${u.name}`, body: h('div', { class: 'form' },
-        !r.bot_enabled ? h('div', { class: 'banner' }, ic('alert'), h('div', { class: 'grow' }, 'Бот пока выключен (нет TELEGRAM_BOT_TOKEN). Код сохранится, но заработает только после запуска бота.')) : null,
+        !r.bot_enabled ? h('div', { class: 'banner' }, ic('alert'), h('div', { class: 'grow' }, 'Бот пока выключен. Код сохранится, но заработает только после того, как вы подключите бота в разделе «Настройки».')) : null,
         h('p', {}, '1. Отправьте сотруднику эту ссылку (или попросите открыть бота и отправить код).'),
         h('div', { class: 'linkbox' }, h('span', { style: { flex: 1 } }, full), h('button', { class: 'btn sm', type: 'button', onclick: () => { navigator.clipboard?.writeText(full); toast('Скопировано'); } }, ic('copy'), 'Копировать')),
         h('p', { class: 'hint' }, `Код: ${r.code} · действует ${r.expires_in_min} минут и работает один раз.`),
@@ -176,7 +176,7 @@ export async function usersView(el, app) {
   }
   const bc = h('textarea', { rows: 3, placeholder: 'Например: «Завтра планёрка в 8:45»' });
   el.replaceChildren(pageTop('Сотрудники и Telegram', h('button', { class: 'btn primary', type: 'button', onclick: () => edit(null) }, ic('plus'), 'Добавить сотрудника')),
-    h('div', { class: `banner ${bot.enabled ? 'info' : ''}` }, ic('tg'), h('div', { class: 'grow' }, bot.enabled ? h('span', {}, h('b', {}, `Бот работает: @${bot.username}. `), 'Нажмите «Привязать Telegram» у сотрудника и отправьте ему ссылку.') : h('span', {}, h('b', {}, 'Бот выключен. '), 'Задайте TELEGRAM_BOT_TOKEN (токен от @BotFather) в настройках сервера и перезапустите.'))),
+    h('div', { class: `banner ${bot.enabled ? 'info' : ''}` }, ic('tg'), h('div', { class: 'grow' }, bot.enabled ? h('span', {}, h('b', {}, `Бот работает: @${bot.username}. `), 'Нажмите «Привязать Telegram» у сотрудника и отправьте ему ссылку.') : h('span', {}, h('b', {}, 'Бот выключен. '), 'Подключите его в разделе «Настройки» → «Telegram-бот»: нужен токен от @BotFather.'))),
     box,
     h('div', { class: 'card', style: { marginTop: '16px' } }, h('h2', {}, 'Объявление всем в Telegram'), h('div', { class: 'form' }, bc,
       h('div', {}, h('button', { class: 'btn dark', type: 'button', disabled: !bot.enabled, onclick: async (e) => { if (!bc.value.trim()) return; e.currentTarget.disabled = true; try { const r = await api('/api/admin/broadcast', { method: 'POST', body: { text: bc.value } }); toast(`Отправлено: ${r.sent}`); bc.value = ''; } catch (ex) { toast(ex.message, 'err'); } e.currentTarget.disabled = false; } }, ic('send'), 'Отправить всем')))));
@@ -198,6 +198,7 @@ export async function settingsView(el) {
     if (roundBox.checked) $$('input', dayBox).forEach((i) => { i.checked = true; });
   }
   syncRound();
+  const botCard = telegramCard(s.bot);
   const err = h('p', { class: 'err' });
   const form = h('form', { class: 'form', onsubmit: async (e) => {
     e.preventDefault(); err.textContent = '';
@@ -211,24 +212,64 @@ export async function settingsView(el) {
     h('div', { class: 'row' }, inp('phone', 'Телефон'), inp('email', 'Email (необязательно)', { type: 'email' })),
     h('div', { class: 'row' }, inp('address_ru', 'Адрес (RU)'), inp('address_uz', 'Адрес (UZ)')),
     h('div', { class: 'row' }, inp('map_url', 'Google Maps — ссылка (если пусто — поиск по адресу)', { type: 'url', placeholder: 'https://maps.app.goo.gl/…' }), inp('map_url_yandex', 'Яндекс Карты — ссылка (если пусто — поиск по адресу)', { type: 'url', placeholder: 'https://yandex.uz/maps/…' })),
-    h('div', { class: 'row' }, inp('telegram_channel', 'Telegram-канал клиники (ссылка)', { type: 'url', placeholder: 'https://t.me/…' }), inp('instagram', 'Instagram (ссылка)', { type: 'url', placeholder: 'https://instagram.com/…' }))),
+    h('div', { class: 'row' }, inp('telegram_channel', 'Telegram-канал клиники (ссылка)', { type: 'url', placeholder: 'https://t.me/…' }), inp('instagram', 'Instagram (ссылка)', { type: 'url', placeholder: 'https://instagram.com/…' })),
+    h('div', { class: 'row' }, inp('public_url', 'Адрес сайта (для ссылок в Telegram и поисковиков)', { type: 'url', placeholder: 'https://ваш-домен.uz' })),
+    h('p', { class: 'hint' }, 'Только домен, без пути. Если пусто — берётся переменная PUBLIC_URL на сервере.')),
   h('div', { class: 'card form' }, h('h2', {}, 'График приёма (определяет свободные слоты в онлайн-записи)'),
     h('div', { class: 'field' }, h('label', {}, 'Рабочие дни'), dayBox),
     h('label', { class: 'check', style: { marginBottom: '10px' } }, roundBox, h('span', {}, ' Круглосуточно, без выходных (24/7)')),
     h('div', { class: 'row row3' }, startIn, endIn, inp('slot_min', 'Длина слота, мин', { type: 'number', min: 10, max: 240 }))),
   h('div', { class: 'card form' }, h('h2', {}, 'Telegram-бот: автоматика'),
     h('div', { class: 'row row3' }, inp('digest_time', 'Утренняя сводка в', { type: 'time' }), inp('remind_min', 'Напоминать о приёме за, мин', { type: 'number', min: 5, max: 240 }), inp('nudge_min', 'Пинг «пациент ждёт» через, мин', { type: 'number', min: 5, max: 240 })),
-    h('p', { class: 'hint' }, 'Время указывается по часовому поясу клиники (CLINIC_TZ на сервере).')),
+    h('p', { class: 'hint' }, 'Время указывается по часовому поясу клиники (по умолчанию Asia/Tashkent, меняется переменной CLINIC_TZ на сервере).')),
   h('div', { class: 'card form' }, h('h2', {}, 'Напоминания пациентам в Telegram'),
     h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'pt_remind', checked: s.pt_remind === '1' }), h('span', {}, ' Отправлять пациентам напоминания и уведомления об изменении записи')),
     h('div', { class: 'row' }, inp('pt_day_h', 'Первое напоминание за, часов', { type: 'number', min: 2, max: 169 }), inp('pt_soon_h', 'Второе напоминание за, часов', { type: 'number', min: 1, max: 99 })),
-    h('p', { class: 'hint' }, 'Второе напоминание должно быть ближе к приёму, чем первое. Пациент подключает Telegram сам — кнопкой после записи на сайте — либо вы отправляете ему ссылку из карточки записи. Работает только при заданном TELEGRAM_BOT_TOKEN.')),
+    h('p', { class: 'hint' }, 'Второе напоминание должно быть ближе к приёму, чем первое. Пациент подключает Telegram сам — кнопкой после записи на сайте — либо вы отправляете ему ссылку из карточки записи. Работает только при подключённом боте (карточка «Telegram-бот» выше).')),
   err, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Сохранить настройки')));
 
   const old = h('input', { type: 'password', autocomplete: 'current-password' }), nw = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'минимум 8 символов' }), perr = h('p', { class: 'err' });
-  el.replaceChildren(pageTop('Настройки'), form,
+  el.replaceChildren(pageTop('Настройки'), botCard, form,
     h('div', { class: 'card form', style: { marginTop: '16px' } }, h('h2', {}, 'Сменить мой пароль'),
       h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', {}, 'Текущий пароль'), old), h('div', { class: 'field' }, h('label', {}, 'Новый пароль'), nw)), perr,
       h('div', {}, h('button', { class: 'btn dark', type: 'button', onclick: async () => { perr.textContent = ''; try { await api('/api/admin/password', { method: 'POST', body: { old: old.value, new: nw.value } }); old.value = nw.value = ''; toast('Пароль изменён'); } catch (ex) { perr.textContent = ex.message; } } }, 'Изменить пароль'))));
 }
 void prettyPhone;
+
+/* Карточка подключения Telegram-бота. Токен уходит на сервер, обратно не возвращается — только статус и последние 4 символа. */
+function telegramCard(initial) {
+  const wrap = h('div', { class: 'card form', style: { marginBottom: '16px' } });
+  const tokenIn = h('input', { type: 'password', autocomplete: 'off', spellcheck: false, placeholder: '123456789:AAH…', name: 'bot_token_input' });
+  const err = h('p', { class: 'err' });
+  let st = initial;
+  const fromEnv = () => st.source === 'env';
+  async function run(fn, okText) {
+    err.textContent = ''; btn.disabled = true;
+    try { st = await fn(); state.bot = st; tokenIn.value = ''; toast(okText); draw(); } catch (ex) { err.textContent = ex.message; } finally { btn.disabled = false; }
+  }
+  const btn = h('button', { class: 'btn primary', type: 'button', onclick: () => {
+    if (!tokenIn.value.trim()) { err.textContent = 'Вставьте токен от @BotFather'; return; }
+    run(() => api('/api/admin/telegram/token', { method: 'POST', body: { token: tokenIn.value.trim() } }), 'Бот подключён');
+  } }, 'Подключить');
+  const off = h('button', { class: 'btn danger', type: 'button', onclick: async () => {
+    if (await confirmBox('Отключить бота? Уведомления сотрудникам и напоминания пациентам перестанут приходить, пока не подключите бота снова.', 'Отключить')) run(() => api('/api/admin/telegram/token', { method: 'DELETE' }), 'Бот отключён');
+  } }, 'Отключить');
+  function draw() {
+    const on = st.enabled;
+    wrap.replaceChildren(
+      h('h2', {}, 'Telegram-бот'),
+      h('div', { class: `banner ${on && st.running ? 'info' : ''}` }, ic('tg'), h('div', { class: 'grow' }, on
+        ? (st.running
+          ? h('span', {}, h('b', {}, `Бот работает: @${st.username}. `), `Токен ${st.hint}${fromEnv() ? ' задан в переменной окружения на сервере.' : ' сохранён в настройках.'}`)
+          : h('span', {}, h('b', {}, 'Токен задан, но бот не запустился. '), 'Проверьте токен и доступ сервера к Telegram, затем подключите заново.'))
+        : h('span', {}, h('b', {}, 'Бот выключен. '), 'Подключите его, и сотрудники начнут получать заявки, а пациенты — напоминания.'))),
+      h('div', { class: 'field' }, h('label', {}, on ? 'Заменить токен' : 'Токен бота'), tokenIn),
+      h('p', { class: 'hint' }, '1) В Telegram откройте @BotFather → /newbot → задайте имя и username. 2) Скопируйте токен (вида 123456789:AAH…) и вставьте сюда. Токен хранится на сервере и не показывается повторно. Любой, у кого он есть, управляет вашим ботом — не отправляйте его в чат и не публикуйте.'),
+      err,
+      h('div', { class: 'row-actions', style: { display: 'flex', gap: '10px', flexWrap: 'wrap' } }, ...(st.source === 'admin' ? [btn, off] : [btn])),
+      ...(fromEnv() ? [h('p', { class: 'hint' }, 'Токен из переменной окружения будет заменён, если подключить бота здесь. Отключение здесь вернёт токен из переменной.')] : []),
+    );
+  }
+  draw();
+  return wrap;
+}
