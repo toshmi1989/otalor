@@ -1,0 +1,325 @@
+// Сквозные тесты: HTTP API, админка, безопасность, Telegram-бот (через поддельный Telegram).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { FakeTelegram } from './fake-telegram.mjs';
+
+const TOKEN = '123456:TEST';
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'otalor-'));
+const fake = new FakeTelegram(TOKEN);
+const base = await fake.start();
+Object.assign(process.env, { DATA_DIR: path.join(tmp, 'data'), UPLOAD_DIR: path.join(tmp, 'up'), ADMIN_PASSWORD: 'Sup3rSecret!', TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_API_BASE: base, PUBLIC_URL: 'https://otalor.test', CLINIC_TZ: 'Asia/Tashkent' });
+
+const { q } = await import('../server/db.js');
+const S = await import('../server/services.js');
+const { ensureAdmin, createUser } = await import('../server/auth.js');
+const { seedIfEmpty } = await import('../server/seed.js');
+const { createServer } = await import('../server/index.js');
+const bot = await import('../server/bot.js');
+const { clinicNow, addDays } = await import('../server/util.js');
+
+let server, url, cookie = '';
+const api = async (method, p, body, headers = {}) => {
+  const res = await fetch(url + p, { method, headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'otalor', ...(cookie ? { Cookie: cookie } : {}), ...headers }, body: body ? JSON.stringify(body) : undefined });
+  const text = await res.text(); let data; try { data = JSON.parse(text); } catch { data = text; }
+  return { status: res.status, data, headers: res.headers };
+};
+const TOMORROW = addDays(clinicNow().date, 1);
+
+before(async () => {
+  ensureAdmin(); seedIfEmpty();
+  for (const [k, v] of Object.entries({ work_days: '0,1,2,3,4,5,6', work_start: '00:00', work_end: '23:30', slot_min: '30' })) S.setSetting(k, v); // не зависим от часов суток
+  server = createServer(); await new Promise((r) => server.listen(0, '127.0.0.1', r)); url = `http://127.0.0.1:${server.address().port}`;
+  await bot.startBot();
+});
+after(() => { bot.stopBot(); fake.stop(); server.close(); server.closeAllConnections?.(); setTimeout(() => process.exit(0), 100); });
+
+/* ---------------- публичное API ---------------- */
+test('публичное API: данные для сайта и слоты', async () => {
+  const r = await api('GET', '/api/public');
+  assert.equal(r.status, 200);
+  assert.ok(r.data.staff.length >= 6 && r.data.services.length >= 8 && r.data.news.length >= 3);
+  assert.ok(!('bot_username' in r.data.settings) || typeof r.data.settings.bot_username === 'string');
+  const slots = await api('GET', `/api/slots?date=${TOMORROW}`);
+  assert.ok(slots.data.length > 10 && slots.data.every((s) => s.free));
+  assert.equal((await api('GET', '/api/slots?date=garbage')).status, 400);
+});
+
+test('запись: валидация, занятый слот, дубль, honeypot', async () => {
+  const good = { name: 'Алишер', phone: '90 111-22-33', date: TOMORROW, time: '10:00', service_id: 1 };
+  assert.equal((await api('POST', '/api/appointments', { ...good, phone: '123' })).data.error, 'bad_phone');
+  assert.equal((await api('POST', '/api/appointments', { ...good, name: 'A' })).data.error, 'bad_name');
+  assert.equal((await api('POST', '/api/appointments', { ...good, time: '10:07' })).data.error, 'bad_slot');
+  assert.equal((await api('POST', '/api/appointments', { ...good, date: addDays(clinicNow().date, -1) })).data.error, 'bad_slot');
+  const bot_ = await api('POST', '/api/appointments', { ...good, website: 'http://spam' });
+  assert.equal(bot_.status, 200); // молча «принимаем», но не создаём
+  assert.equal(q.get('SELECT COUNT(*) c FROM appointments').c, 0);
+  const ok = await api('POST', '/api/appointments', good);
+  assert.equal(ok.status, 201);
+  assert.equal(q.get('SELECT phone FROM appointments WHERE id=?', ok.data.id).phone, '+998901112233');
+  // тот же врач и время — слот занят
+  const staff1 = { ...good, name: 'Другой', phone: '+998935556677', staff_id: 1 };
+  const first = await api('POST', '/api/appointments', staff1);
+  assert.equal(first.status, 201);
+  assert.equal((await api('POST', '/api/appointments', { ...staff1, phone: '+998977778899' })).data.error, 'slot_taken');
+  const slot = (await api('GET', `/api/slots?date=${TOMORROW}&staff=1`)).data.find((s) => s.time === '10:00');
+  assert.equal(slot.free, false);
+});
+
+test('XSS: имя пациента не попадает в HTML как разметка (проверка отдачи SSR статьи)', async () => {
+  const t = q.get(`SELECT slug FROM news LIMIT 1`).slug;
+  q.run(`UPDATE news SET title_ru=? WHERE slug=?`, '<script>alert(1)</script> Заголовок', t);
+  const r = await api('GET', `/news/${t}`);
+  assert.equal(r.status, 200);
+  assert.ok(!r.data.includes('<script>alert(1)</script>'));
+  assert.ok(r.data.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
+  assert.ok(r.data.includes('og:title'));
+  q.run(`UPDATE news SET title_ru=? WHERE slug=?`, 'otalor открывает двери: ЛОР-помощь с отцовской заботой', t);
+});
+
+/* ---------------- чат ---------------- */
+test('чат: пациент пишет, регистратура отвечает, токен — единственный ключ', async () => {
+  const c = await api('POST', '/api/threads', { name: 'Зарина', phone: '', message: 'Принимает ли детский ЛОР в субботу?' });
+  assert.equal(c.status, 201); const token = c.data.token;
+  assert.equal((await api('GET', '/api/threads/wrong-token')).status, 404);
+  assert.equal((await api('POST', '/api/threads', { name: 'X', message: 'hi' })).data.error, 'bad_name');
+  const th = q.get('SELECT * FROM threads WHERE token=?', token);
+  assert.equal(th.unread_staff, 1);
+  S.addMessage(th.id, 'staff', 'Да, по субботам принимаем до 14:00', null, 'Тест');
+  const poll = await api('GET', `/api/threads/${token}?after=0`);
+  assert.equal(poll.data.messages.length, 2);
+  assert.equal(poll.data.messages[1].sender, 'staff');
+  assert.ok(!JSON.stringify(poll.data).includes(token)); // токен не утекает в ответах
+  assert.equal(q.get('SELECT unread_staff FROM threads WHERE id=?', th.id).unread_staff, 0);
+});
+
+/* ---------------- админка и безопасность ---------------- */
+test('админка: вход, CSRF, роли', async () => {
+  assert.equal((await api('GET', '/api/admin/stats')).status, 401);
+  assert.equal((await api('POST', '/api/admin/login', { login: 'admin', password: 'nope' })).status, 401);
+  const noCsrf = await fetch(url + '/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ login: 'admin', password: 'Sup3rSecret!' }) });
+  assert.equal(noCsrf.status, 403);
+  const login = await api('POST', '/api/admin/login', { login: 'admin', password: 'Sup3rSecret!' });
+  assert.equal(login.status, 200);
+  const sc = login.headers.get('set-cookie');
+  assert.match(sc, /HttpOnly/); assert.match(sc, /SameSite=Strict/);
+  cookie = sc.split(';')[0];
+  assert.equal((await api('GET', '/api/admin/stats')).status, 200);
+
+  // регистратура не должна управлять сотрудниками и настройками
+  createUser({ login: 'reg1', name: 'Регистратор', role: 'reception', password: 'password123' });
+  createUser({ login: 'doc1', name: 'Доктор', role: 'doctor', password: 'password123', staff_id: 1 });
+  const admin = cookie;
+  const reg = (await api('POST', '/api/admin/login', { login: 'reg1', password: 'password123' })).headers.get('set-cookie').split(';')[0];
+  cookie = reg;
+  assert.equal((await api('GET', '/api/admin/users')).status, 403);
+  assert.equal((await api('PUT', '/api/admin/settings', { phone: '1' })).status, 403);
+  assert.equal((await api('POST', '/api/admin/staff', { name_ru: 'X' })).status, 403);
+  assert.equal((await api('GET', '/api/admin/appointments')).status, 200);
+  const doc = (await api('POST', '/api/admin/login', { login: 'doc1', password: 'password123' })).headers.get('set-cookie').split(';')[0];
+  cookie = doc;
+  assert.equal((await api('GET', '/api/admin/threads')).status, 403);
+  const mine = await api('GET', '/api/admin/appointments');
+  assert.ok(mine.data.every((a) => a.staff_id === 1)); // врач видит только свои записи
+  cookie = admin;
+});
+
+test('админка: новости CRUD, загрузка картинок (только настоящие), настройки', async () => {
+  const n = await api('POST', '/api/admin/news', { title_ru: 'Тестовая новость «Ёж»', body_ru: 'Текст **жирный**\n\n- пункт', published: true });
+  assert.equal(n.status, 201); assert.match(n.data.slug, /^testovaya-novost/);
+  assert.equal((await api('GET', '/api/news')).data.items[0].slug, n.data.slug);
+  await api('PUT', `/api/admin/news/${n.data.id}`, { published: false });
+  assert.ok(!(await api('GET', '/api/news')).data.items.some((x) => x.slug === n.data.slug));
+  assert.equal((await api('GET', `/news/${n.data.slug}`)).status, 404); // черновик не виден
+  assert.equal((await api('POST', '/api/admin/news', { title_ru: '' })).data.error, 'required_title_ru');
+  // cover допускает только /uploads/…
+  const evil = await api('POST', '/api/admin/news', { title_ru: 'evil', cover: 'javascript:alert(1)' });
+  assert.equal(evil.data.cover, '');
+  // загрузка: SVG и «PNG» с неверным содержимым отклоняются
+  const svg = `data:image/png;base64,${Buffer.from('<svg onload=alert(1)>').toString('base64')}`;
+  assert.equal((await api('POST', '/api/admin/upload', { data: svg })).data.error, 'bad_image');
+  const png = `data:image/png;base64,${Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64').toString('base64')}`;
+  const up = await api('POST', '/api/admin/upload', { data: png });
+  assert.equal(up.status, 201); assert.match(up.data.url, /^\/uploads\/[\w-]+\.png$/);
+  const served = await fetch(url + up.data.url); assert.equal(served.status, 200); assert.equal(served.headers.get('content-type'), 'image/png');
+  // path traversal
+  assert.equal((await fetch(url + '/uploads/..%2f..%2fpackage.json')).status, 404);
+  assert.equal((await fetch(url + '/..%2fserver/db.js')).status, 404);
+  // настройки валидируются
+  assert.equal((await api('PUT', '/api/admin/settings', { work_start: '25:99' })).data.error, 'bad_work_start');
+  assert.equal((await api('PUT', '/api/admin/settings', { map_url: 'javascript:1' })).data.error, 'bad_map_url');
+});
+
+/* ---------------- Telegram-бот ---------------- */
+const ADMIN_CHAT = 555, DOC_CHAT = 777;
+const mid = (re, chat = ADMIN_CHAT) => fake.lastTo(chat, re)?.message_id;
+
+test('бот: чужим — отказ, привязка по одноразовому коду', async () => {
+  fake.text(999, '/today');
+  await fake.waitFor(() => fake.lastTo(999, /служебный бот/));
+  fake.text(999, '/start LWRONGCODE');
+  await fake.waitFor(() => fake.lastTo(999, /недействителен/));
+  const adm = q.get(`SELECT id FROM users WHERE login='admin'`);
+  const { code, url: link } = bot.createLinkCode(adm.id);
+  assert.match(link, /^https:\/\/t\.me\/otalor_test_bot\?start=L/);
+  fake.text(ADMIN_CHAT, `/start ${code}`);
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Готово/));
+  assert.equal(q.get('SELECT tg_chat_id FROM users WHERE id=?', adm.id).tg_chat_id, ADMIN_CHAT);
+  fake.text(888, `/start ${code}`); // код одноразовый
+  await fake.waitFor(() => fake.lastTo(888, /недействителен/));
+  // врач
+  const d = q.get(`SELECT id FROM users WHERE login='doc1'`);
+  fake.text(DOC_CHAT, `/start ${bot.createLinkCode(d.id).code}`);
+  await fake.waitFor(() => fake.lastTo(DOC_CHAT, /Готово/));
+});
+
+test('бот: новая запись → уведомление с кнопками → подтверждение из Telegram', async () => {
+  const before = fake.sent.length;
+  const a = S.createAppointment({ name: 'Бахтиёр', phone: '+998909998877', date: TOMORROW, time: '12:00', staff_id: 1, service_id: 2 });
+  const note = await fake.waitFor(() => fake.sent.slice(before).find((s) => s.chat_id === ADMIN_CHAT && /Новая запись/.test(s.text)));
+  assert.match(note.text, /Бахтиёр/);
+  const datas = note.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.ok(datas.includes(`a:ok:${a.id}`) && datas.includes(`a:no:${a.id}`));
+  // врач Азимов (staff_id=1) тоже уведомлён, а врач другого профиля — нет
+  assert.ok(fake.sent.slice(before).some((s) => s.chat_id === DOC_CHAT && /Новая запись/.test(s.text)));
+  fake.click(ADMIN_CHAT, note.message_id, `a:ok:${a.id}`);
+  await fake.waitFor(() => S.getAppointment(a.id).status === 'confirmed');
+  await fake.waitFor(() => fake.edits.some((e) => e.message_id === note.message_id && /подтверждена/.test(e.text)));
+  assert.match(q.get('SELECT text FROM activity ORDER BY id DESC LIMIT 1').text, /confirmed/);
+});
+
+test('бот: врач не может трогать чужие записи', async () => {
+  const other = S.createAppointment({ name: 'Чужой пациент', phone: '+998901010101', date: TOMORROW, time: '13:00', staff_id: 3, service_id: 1 });
+  fake.click(DOC_CHAT, 5000, `a:ok:${other.id}`);
+  await fake.waitFor(() => fake.answers.some((a) => /недоступна/.test(a.text || '')));
+  assert.equal(S.getAppointment(other.id).status, 'new');
+  fake.text(DOC_CHAT, '/inbox');
+  await fake.waitFor(() => fake.lastTo(DOC_CHAT, /для регистратуры/));
+});
+
+test('бот: перенос записи с проверкой свободного слота и заметка', async () => {
+  const a = S.createAppointment({ name: 'Перенос Тест', phone: '+998901231212', date: TOMORROW, time: '15:00', service_id: 1 });
+  const note = await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Перенос Тест/));
+  fake.click(ADMIN_CHAT, note.message_id, `a:mv:${a.id}`);
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Новое время/));
+  fake.text(ADMIN_CHAT, 'ерунда');
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Не понял формат/));
+  fake.text(ADMIN_CHAT, 'завтра 16:30');
+  await fake.waitFor(() => S.getAppointment(a.id).time === '16:30');
+  assert.equal(S.getAppointment(a.id).date, TOMORROW);
+  fake.click(ADMIN_CHAT, note.message_id, `a:note:${a.id}`);
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /заметку/));
+  fake.text(ADMIN_CHAT, 'Аллергия на пенициллин');
+  await fake.waitFor(() => S.getAppointment(a.id).note === 'Аллергия на пенициллин');
+});
+
+test('бот: сообщение пациента → ответ reply из Telegram доходит до пациента на сайте', async () => {
+  const { thread, token } = S.createThread({ name: 'Малика', phone: '+998933334455', message: 'Сколько стоит осмотр?' });
+  const n = await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Малика/));
+  assert.ok(n.reply_markup.inline_keyboard.flat().some((b) => b.callback_data === `t:rep:${thread.id}`));
+  assert.ok(!fake.lastTo(DOC_CHAT, /Малика/)); // врачам чат пациентов не показывается
+  fake.text(ADMIN_CHAT, 'Здравствуйте, Малика! Осмотр — по прайсу, уточним по телефону.', { reply_to_message: { message_id: n.message_id } });
+  await fake.waitFor(() => S.threadMessages(thread.id).some((m) => m.sender === 'staff'));
+  const poll = await api('GET', `/api/threads/${token}`);
+  assert.match(poll.data.messages.at(-1).body, /Осмотр — по прайсу/);
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Режим диалога/));
+  // режим диалога: следующее сообщение тоже уходит пациенту
+  fake.text(ADMIN_CHAT, 'И приходите без очереди.');
+  await fake.waitFor(() => S.threadMessages(thread.id).length === 3);
+  fake.text(ADMIN_CHAT, '/stop');
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /отменено/));
+  fake.text(ADMIN_CHAT, 'это уже не пациенту');
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(S.threadMessages(thread.id).length, 3);
+});
+
+test('бот: /today, /find, /stats, настройки уведомлений', async () => {
+  const b = fake.sent.length;
+  fake.text(ADMIN_CHAT, '📅 Сегодня');
+  await fake.waitFor(() => fake.sent.slice(b).some((s) => s.chat_id === ADMIN_CHAT && /На сегодня|Записей|записей нет/i.test(s.text) || /сегодня/.test(s.text || '')));
+  fake.text(ADMIN_CHAT, '/find 9099988');
+  const found = await fake.waitFor(() => fake.sent.slice(b).find((s) => /Найдено записей/.test(s.text)));
+  assert.match(found.reply_markup.inline_keyboard[0][0].text, /Бахтиёр/);
+  fake.text(ADMIN_CHAT, '/find никого-такого');
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Никого не нашёл/));
+  fake.text(ADMIN_CHAT, '/stats');
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Сводка/));
+  fake.text(ADMIN_CHAT, '/settings');
+  const st = await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Уведомления/));
+  fake.click(ADMIN_CHAT, st.message_id, 's:msg');
+  await fake.waitFor(() => JSON.parse(q.get(`SELECT notify FROM users WHERE login='admin'`).notify).msg === false);
+  // выключили сообщения → новое обращение не приходит
+  const n0 = fake.sent.length;
+  S.createThread({ name: 'Тихий', message: 'не должен прийти' });
+  await new Promise((r) => setTimeout(r, 250));
+  assert.ok(!fake.sent.slice(n0).some((s) => s.chat_id === ADMIN_CHAT && /Тихий/.test(s.text)));
+  fake.click(ADMIN_CHAT, st.message_id, 's:msg');
+  await fake.waitFor(() => JSON.parse(q.get(`SELECT notify FROM users WHERE login='admin'`).notify).msg === true);
+});
+
+test('бот: публикация новости из Telegram (заголовок → текст → фото → публикация)', async () => {
+  fake.text(ADMIN_CHAT, '/news');
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Напишите заголовок/));
+  fake.text(ADMIN_CHAT, 'Сезон простуд: как не пропустить отит');
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Теперь текст/));
+  fake.text(ADMIN_CHAT, 'Боль в ухе у ребёнка — повод показаться врачу.\n\n- не греть\n- не капать самостоятельно');
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /обложку/));
+  fake.photo(ADMIN_CHAT);
+  const prev = await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /с обложкой/));
+  fake.click(ADMIN_CHAT, prev.message_id, 'n:pub');
+  const news = await fake.waitFor(() => q.get(`SELECT * FROM news WHERE title_ru LIKE 'Сезон простуд%'`));
+  assert.equal(news.published, 1); assert.match(news.cover, /^\/uploads\/.+\.png$/);
+  assert.ok(fs.existsSync(path.join(tmp, 'up', path.basename(news.cover))));
+  await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Опубликовано: https:\/\/otalor\.test\/news\//));
+  // врач не может публиковать
+  fake.text(DOC_CHAT, '/news');
+  await fake.waitFor(() => fake.lastTo(DOC_CHAT, /Нет доступа/));
+});
+
+test('бот: напоминание о приёме врачу, утренняя сводка, пинг «пациент ждёт»', async () => {
+  const now = clinicNow();
+  const m = (+now.time.slice(0, 2)) * 60 + (+now.time.slice(3)) + 10;
+  if (m >= 24 * 60) return; // граница суток — пропускаем, чтобы тест не был флаки
+  const t = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const ts = new Date().toISOString();
+  const r = q.run(`INSERT INTO appointments(name,phone,service_id,staff_id,date,time,status,source,created_at,updated_at) VALUES('Скоро Придёт','+998900000001',1,1,?,?,'confirmed','phone',?,?)`, now.date, t, ts, ts);
+  const b = fake.sent.length;
+  await bot._tick();
+  const rem = fake.sent.slice(b).find((s) => s.chat_id === DOC_CHAT && /Через \d+ мин приём/.test(s.text));
+  assert.ok(rem, 'врач получил напоминание');
+  assert.ok(!fake.sent.slice(b).some((s) => s.chat_id === ADMIN_CHAT && /Через \d+ мин/.test(s.text)), 'админу не дублируем, если есть врач');
+  assert.equal(q.get('SELECT reminded FROM appointments WHERE id=?', r.lastInsertRowid).reminded, 1);
+  const b2 = fake.sent.length; await bot._tick();
+  assert.ok(!fake.sent.slice(b2).some((s) => /Через \d+ мин/.test(s.text)), 'повторно не напоминаем');
+
+  // утренняя сводка — раз в день
+  const dm = (+now.time.slice(0, 2)) * 60 + (+now.time.slice(3)) - 5;
+  if (dm < 0) return; // сразу после полуночи — пропускаем, чтобы не было флаки
+  S.setSetting('digest_time', `${String(Math.floor(dm / 60)).padStart(2, '0')}:${String(dm % 60).padStart(2, '0')}`); S.setSetting('last_digest_date', '');
+  const b3 = fake.sent.length; await bot._tick();
+  assert.ok(fake.sent.slice(b3).some((s) => s.chat_id === ADMIN_CHAT && /Доброе утро/.test(s.text)));
+  assert.ok(fake.sent.slice(b3).some((s) => s.chat_id === DOC_CHAT && /Доброе утро/.test(s.text)));
+  const b4 = fake.sent.length; await bot._tick();
+  assert.ok(!fake.sent.slice(b4).some((s) => /Доброе утро/.test(s.text)), 'сводка не дублируется');
+
+  // пинг: сообщение висит без ответа дольше порога
+  const { thread } = S.createThread({ name: 'Ждёт Ответа', message: 'Алло?' });
+  q.run('UPDATE threads SET last_at=? WHERE id=?', new Date(Date.now() - 20 * 60e3).toISOString(), thread.id);
+  const b5 = fake.sent.length; await bot._tick();
+  assert.ok(fake.sent.slice(b5).some((s) => s.chat_id === ADMIN_CHAT && /Ждёт Ответа.*ждёт ответа/.test(s.text)));
+});
+
+test('бот: объявление всем сотрудникам (только админ) и отвязка', async () => {
+  fake.text(DOC_CHAT, '/broadcast привет');
+  await fake.waitFor(() => fake.lastTo(DOC_CHAT, /Нет доступа/));
+  fake.text(ADMIN_CHAT, '/broadcast Завтра планёрка в 8:45 <b>');
+  const c = await fake.waitFor(() => fake.lastTo(ADMIN_CHAT, /Отправить всем/));
+  fake.click(ADMIN_CHAT, c.message_id, 'b:send');
+  await fake.waitFor(() => fake.lastTo(DOC_CHAT, /планёрка в 8:45 &lt;b&gt;/)); // спецсимволы экранированы
+  fake.text(DOC_CHAT, '/unlink');
+  await fake.waitFor(() => !q.get(`SELECT tg_chat_id FROM users WHERE login='doc1'`).tg_chat_id);
+  fake.text(DOC_CHAT, '/today');
+  await fake.waitFor(() => fake.sent.filter((s) => s.chat_id === DOC_CHAT && /служебный бот/.test(s.text)).length >= 1);
+});

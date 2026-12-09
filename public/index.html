@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>otalor — ЛОР-клиника с отцовской заботой · ухо, горло, нос</title>
+<meta name="description" content="otalor — ЛОР-клиника: взрослые и дети, аудиометрия, эндоскопия, лечение синусита, отита, храпа. Приём по записи, без очередей. Онлайн-запись и чат с регистратурой.">
+<meta name="theme-color" content="#0b1e2b">
+<meta property="og:type" content="website">
+<meta property="og:title" content="otalor — ЛОР-клиника с отцовской заботой">
+<meta property="og:description" content="Слышите. Дышите. Говорите. Запись онлайн, приём без очередей.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Unbounded:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+
+<!-- SVG-спрайт иконок -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="0 0 48 48"><path d="M25.07,24.54 L25.18,24.79 L25.25,25.07 L25.27,25.37 L25.24,25.69 L25.14,26.02 L24.99,26.35 L24.77,26.67 L24.49,26.96 L24.15,27.23 L23.76,27.45 L23.32,27.62 L22.83,27.73 L22.31,27.78 L21.77,27.75 L21.21,27.63 L20.65,27.44 L20.11,27.16 L19.58,26.80 L19.09,26.36 L18.66,25.84 L18.28,25.25 L17.97,24.59 L17.74,23.88 L17.60,23.12 L17.55,22.33 L17.61,21.52 L17.77,20.70 L18.04,19.89 L18.42,19.10 L18.90,18.34 L19.49,17.63 L20.17,16.98 L20.95,16.41 L21.80,15.92 L22.73,15.53 L23.72,15.24 L24.77,15.07 L25.84,15.03 L26.94,15.11 L28.04,15.33 L29.14,15.68 L30.21,16.17 L31.24,16.79 L32.21,17.54 L33.10,18.42 L33.90,19.43 L34.59,20.54 L35.16,21.75 L35.59,23.05 L35.87,24.41 L35.99,25.84 L35.95,27.29 L35.72,28.76 L35.32,30.22 L34.73,31.65 L33.96,33.03 L33.01,34.33 L31.89,35.52 L30.61,36.60 L29.19,37.52 L27.64,38.28 L25.98,38.86 L24.24,39.24 L22.43,39.41 L20.60,39.35 L18.75,39.07 L16.93,38.56 L15.16,37.82 L13.47,36.86 L11.89,35.69 L10.45,34.32 L9.17,32.77 L8.08,31.05 L7.19,29.20 L6.53,27.24 L6.10,25.19 L5.92,23.08 L5.99,20.95 L6.32,18.83 L6.90,16.74 L7.74,14.72 L8.81,12.80 L10.11,11.00 L11.62,9.35 L13.33,7.88 L15.22,6.61 L17.25,5.56 L19.41,4.74 L21.67,4.16 L24.00,3.85" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24.2" cy="24.6" r="2.4" fill="var(--mint,#9be8d0)"/></symbol>
+    <symbol id="i-ear" viewBox="0 0 24 24"><path d="M7 10a5 5 0 0 1 10 0c0 3.2-2.6 3.6-3 5.6-.3 1.6-1.2 3.4-3.2 3.4A3.3 3.3 0 0 1 7.500 15.700M10.200 10a1.800 1.800 0 0 1 3.600 0c0 1.200-1.200 1.500-1.700 2.600" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-nose" viewBox="0 0 24 24"><path d="M12.500 3c-.4 4.200-1.400 7-3 10-1 1.900-2.500 2.400-2.500 4a2.500 2.500 0 0 0 2.500 2.500h1.200c.7 0 1.300-.3 1.800-.8.500.5 1.100.8 1.800.8h1.200a2.500 2.500 0 0 0 2.500-2.500c0-1.600-1.500-2.100-2.500-4" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-throat" viewBox="0 0 24 24"><path d="M8 3c0 3.500 1.200 5 1.200 8.500S8 17.500 8 21M16 3c0 3.500-1.200 5-1.200 8.500S16 17.500 16 21M10.500 9c.9.6 2.100.6 3 0M10.500 14c.9.6 2.100.6 3 0" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-child" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12.500" r="8"/><path d="M8.800 14.500a4 4 0 0 0 6.400 0M12 4.500c.5-1.500 2-2 3.200-1.500"/><circle cx="9.200" cy="11" r=".6" fill="currentColor"/><circle cx="14.800" cy="11" r=".6" fill="currentColor"/></g></symbol>
+    <symbol id="i-scope" viewBox="0 0 24 24"><path d="M3.500 20.500 12 12m1.500-1.500a3 3 0 1 0 4.200-4.200 3 3 0 0 0-4.200 4.200zM17 7l3.500-3.500" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M2 12h3l2.500-6 4 12 3-9 2 3H22" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8 8 0 1 1 9.500 4 6.500 6.500 0 0 0 20 14.500z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-voice" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.500-6.500z" fill="currentColor"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v3a2 2 0 0 1-2 2A15 15 0 0 1 3 6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6.200 7-11a7 7 0 1 0-14 0c0 4.800 7 11 7 11zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><path d="M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9.500L4 20.500V5z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-7-7-1z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><path d="M3 6h18v12H3zM3 7l9 7 9-7" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-tg" viewBox="0 0 24 24"><path d="M21 4L3 11l6 2 2 6 3-4 5 4 2-15z" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-ig" viewBox="0 0 24 24"><path d="M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM17.500 6.500h.01" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<!-- Прелоадер -->
+<div class="preloader" id="preloader" aria-hidden="true">
+  <svg viewBox="0 0 48 48" class="pre-spiral"><path d="M25.07,24.54 L25.18,24.79 L25.25,25.07 L25.27,25.37 L25.24,25.69 L25.14,26.02 L24.99,26.35 L24.77,26.67 L24.49,26.96 L24.15,27.23 L23.76,27.45 L23.32,27.62 L22.83,27.73 L22.31,27.78 L21.77,27.75 L21.21,27.63 L20.65,27.44 L20.11,27.16 L19.58,26.80 L19.09,26.36 L18.66,25.84 L18.28,25.25 L17.97,24.59 L17.74,23.88 L17.60,23.12 L17.55,22.33 L17.61,21.52 L17.77,20.70 L18.04,19.89 L18.42,19.10 L18.90,18.34 L19.49,17.63 L20.17,16.98 L20.95,16.41 L21.80,15.92 L22.73,15.53 L23.72,15.24 L24.77,15.07 L25.84,15.03 L26.94,15.11 L28.04,15.33 L29.14,15.68 L30.21,16.17 L31.24,16.79 L32.21,17.54 L33.10,18.42 L33.90,19.43 L34.59,20.54 L35.16,21.75 L35.59,23.05 L35.87,24.41 L35.99,25.84 L35.95,27.29 L35.72,28.76 L35.32,30.22 L34.73,31.65 L33.96,33.03 L33.01,34.33 L31.89,35.52 L30.61,36.60 L29.19,37.52 L27.64,38.28 L25.98,38.86 L24.24,39.24 L22.43,39.41 L20.60,39.35 L18.75,39.07 L16.93,38.56 L15.16,37.82 L13.47,36.86 L11.89,35.69 L10.45,34.32 L9.17,32.77 L8.08,31.05 L7.19,29.20 L6.53,27.24 L6.10,25.19 L5.92,23.08 L5.99,20.95 L6.32,18.83 L6.90,16.74 L7.74,14.72 L8.81,12.80 L10.11,11.00 L11.62,9.35 L13.33,7.88 L15.22,6.61 L17.25,5.56 L19.41,4.74 L21.67,4.16 L24.00,3.85" pathLength="1"/></svg>
+  <div class="pre-word"><span>o</span><span>t</span><span>a</span><span class="c">l</span><span class="c">o</span><span class="c">r</span></div>
+</div>
+<div class="progress" id="progress"></div>
+<div class="cursor" id="cursor" aria-hidden="true"></div>
+
+<header class="nav" id="nav">
+  <a class="logo" href="#top" aria-label="otalor — на главную">
+    <svg class="logo-mark" aria-hidden="true"><use href="#logo"/></svg>
+    <span class="logo-word">ota<b>lor</b></span>
+  </a>
+  <nav class="nav-links" id="navLinks" aria-label="Основное меню">
+    <a href="#about" data-i18n="nav.about">О нас</a>
+    <a href="#services" data-i18n="nav.services">Услуги</a>
+    <a href="#lab" data-i18n="nav.lab">Проверь себя</a>
+    <a href="#doctors" data-i18n="nav.doctors">Врачи</a>
+    <a href="#news" data-i18n="nav.news">Новости</a>
+    <a href="#contacts" data-i18n="nav.contacts">Контакты</a>
+  </nav>
+  <div class="nav-right">
+    <div class="lang" role="group" aria-label="Язык">
+      <button type="button" data-lang="ru" class="on">RU</button><button type="button" data-lang="uz">UZ</button>
+    </div>
+    <a class="btn btn-coral btn-sm magnetic" href="#booking" data-i18n="nav.book">Записаться</a>
+    <button class="burger" id="burger" type="button" aria-label="Меню" aria-expanded="false"><span></span><span></span></button>
+  </div>
+</header>
+
+<main id="top">
+<!-- ============ HERO ============ -->
+<section class="hero" id="hero">
+  <canvas id="heroCanvas" aria-hidden="true"></canvas>
+  <div class="hero-glow" aria-hidden="true"></div>
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="eyebrow" data-reveal><span class="dot"></span><span data-i18n="hero.eyebrow">ЛОР-клиника · взрослые и дети</span></p>
+      <h1 class="hero-title" id="heroTitle">
+        <span class="line"><span data-i18n="hero.t1">Слышите.</span></span>
+        <span class="line"><em data-i18n="hero.t2">Дышите.</em></span>
+        <span class="line"><span data-i18n="hero.t3">Говорите.</span></span>
+      </h1>
+      <p class="hero-sub" data-reveal style="--d:.35s" data-i18n="hero.sub">Мы лечим ухо, горло и нос с отцовской заботой: объясняем простым языком, не назначаем лишнего и принимаем по записи — без очередей и спешки.</p>
+      <div class="hero-cta" data-reveal style="--d:.5s">
+        <a href="#booking" class="btn btn-coral btn-lg magnetic"><span data-i18n="hero.cta1">Записаться на приём</span><svg><use href="#i-arrow"/></svg></a>
+        <a href="#lab" class="btn btn-ghost btn-lg magnetic"><svg><use href="#i-play"/></svg><span data-i18n="hero.cta2">Проверить слух за 2 минуты</span></a>
+      </div>
+      <ul class="hero-facts" data-reveal style="--d:.65s">
+        <li><b data-count id="factDoctors">6</b><span data-i18n="hero.f1">врачей-специалистов</span></li>
+        <li><b data-count id="factServices">8</b><span data-i18n="hero.f2">направлений помощи</span></li>
+        <li><b data-count id="factDays">6</b><span data-i18n="hero.f3">дней в неделю</span></li>
+      </ul>
+    </div>
+  </div>
+  <button class="hero-hint" id="heroHint" type="button" aria-label="Нажмите на спираль, чтобы услышать ноту"><span class="pulse"></span><span data-i18n="hero.hint">Нажмите на спираль — услышите ноту</span></button>
+  <div class="hero-word" aria-hidden="true" data-parallax="0.12">otalor</div>
+</section>
+
+<!-- Бегущая строка -->
+<div class="marquee" aria-hidden="true"><div class="marquee-track" id="marquee"></div></div>
+
+<!-- ============ О НАС: ТРИ СМЫСЛА ============ -->
+<section class="sec sec-paper" id="about">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="kicker" data-reveal data-i18n="about.kicker">Почему «otalor»</p>
+      <h2 data-split data-i18n="about.title">Три смысла в одном имени</h2>
+      <p class="lead" data-reveal data-i18n="about.lead">Название — это наш характер, спрятанный в шести буквах. Наведите или коснитесь карточки, чтобы раскрыть смысл.</p>
+    </div>
+    <div class="trio">
+      <article class="flip" tabindex="0" data-reveal style="--d:.05s">
+        <div class="flip-in">
+          <div class="flip-front c1"><span class="syl">ota</span><small data-i18n="about.c1.k">по-узбекски</small></div>
+          <div class="flip-back"><h3 data-i18n="about.c1.t">Ота — «отец»</h3><p data-i18n="about.c1.p">Забота, терпение и честность. Мы относимся к пациенту так, как хотели бы, чтобы относились к нашему отцу.</p></div>
+        </div>
+      </article>
+      <div class="plus" aria-hidden="true">+</div>
+      <article class="flip" tabindex="0" data-reveal style="--d:.15s">
+        <div class="flip-in">
+          <div class="flip-front c2"><span class="syl">oto</span><small data-i18n="about.c2.k">по-гречески</small></div>
+          <div class="flip-back"><h3 data-i18n="about.c2.t">Ото- — «ухо»</h3><p data-i18n="about.c2.p">Греческий корень, с которого начинается слово «отоларингология». Слух для нас — отправная точка.</p></div>
+        </div>
+      </article>
+      <div class="plus" aria-hidden="true">+</div>
+      <article class="flip" tabindex="0" data-reveal style="--d:.25s">
+        <div class="flip-in">
+          <div class="flip-front c3"><span class="syl">lor</span><small data-i18n="about.c3.k">по профессии</small></div>
+          <div class="flip-back"><h3 data-i18n="about.c3.t">ЛОР — ухо, горло, нос</h3><p data-i18n="about.c3.p">Три органа, которые связаны между собой — и три направления, в которых мы работаем каждый день.</p></div>
+        </div>
+      </article>
+    </div>
+    <div class="promises">
+      <div data-reveal class="promise"><svg><use href="#i-check"/></svg><span data-i18n="about.p1">Объясняем диагноз простым языком</span></div>
+      <div data-reveal style="--d:.08s" class="promise"><svg><use href="#i-check"/></svg><span data-i18n="about.p2">Не назначаем лишнего</span></div>
+      <div data-reveal style="--d:.16s" class="promise"><svg><use href="#i-check"/></svg><span data-i18n="about.p3">Принимаем по записи, без очередей</span></div>
+      <div data-reveal style="--d:.24s" class="promise"><svg><use href="#i-check"/></svg><span data-i18n="about.p4">Отвечаем на вопросы в онлайн-чате</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ УСЛУГИ ============ -->
+<section class="sec sec-sand" id="services">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="kicker" data-reveal data-i18n="srv.kicker">Чем мы помогаем</p>
+      <h2 data-split data-i18n="srv.title">Услуги для уха, горла и носа</h2>
+      <p class="lead" data-reveal data-i18n="srv.lead">Нажмите на услугу — мы подставим её в форму записи.</p>
+    </div>
+    <div class="cards" id="servicesGrid"></div>
+  </div>
+</section>
+
+<!-- ============ ЛАБОРАТОРИЯ ============ -->
+<section class="sec sec-ink lab" id="lab">
+  <div class="wrap">
+    <div class="sec-head light">
+      <p class="kicker" data-reveal data-i18n="lab.kicker">Лаборатория otalor</p>
+      <h2 data-split data-i18n="lab.title">Проверь себя за пару минут</h2>
+      <p class="lead" data-reveal data-i18n="lab.lead">Три небольших эксперимента про слух, дыхание и голос. Это не диагностика, а повод прислушаться к себе.</p>
+    </div>
+
+    <div class="lab-tabs" role="tablist" data-reveal>
+      <button role="tab" class="on" data-tab="ear" aria-selected="true"><svg><use href="#i-ear"/></svg><span data-i18n="lab.tab.ear">Ухо · слух</span></button>
+      <button role="tab" data-tab="nose" aria-selected="false"><svg><use href="#i-nose"/></svg><span data-i18n="lab.tab.nose">Нос · дыхание</span></button>
+      <button role="tab" data-tab="throat" aria-selected="false"><svg><use href="#i-throat"/></svg><span data-i18n="lab.tab.throat">Горло · голос</span></button>
+    </div>
+
+    <div class="lab-stage" data-reveal>
+      <!-- Ухо -->
+      <div class="lab-panel on" data-panel="ear">
+        <div class="lab-info">
+          <h3 data-i18n="lab.ear.h">Тест высоких частот</h3>
+          <p data-i18n="lab.ear.p">Наденьте наушники, поставьте комфортную громкость на тоне 1 кГц и отвечайте, слышите ли вы следующие звуки. С возрастом верхняя граница слуха снижается — это нормально, но резкая разница между ушами повод проверить слух у врача.</p>
+          <p class="note" data-i18n="lab.ear.note">Результат зависит от наушников и громкости. Это игра, а не аудиометрия.</p>
+        </div>
+        <div class="lab-widget ear-widget">
+          <div class="tone-orb" id="toneOrb"><span class="tone-ring"></span><span class="tone-ring r2"></span><span class="tone-ring r3"></span><div class="tone-hz"><b id="toneHz">1000</b><small>Hz</small></div></div>
+          <div class="spectrum" id="spectrum" aria-hidden="true"></div>
+          <div class="ear-ctrl" id="earCtrl"></div>
+          <p class="lab-msg" id="earMsg" aria-live="polite"></p>
+        </div>
+      </div>
+      <!-- Нос -->
+      <div class="lab-panel" data-panel="nose">
+        <div class="lab-info">
+          <h3 data-i18n="lab.nose.h">Дыхательная пауза</h3>
+          <p data-i18n="lab.nose.p">Спокойный ритм: вдох носом на 4 секунды, задержка на 2, медленный выдох на 6. Три цикла — и плечи расслабляются. Если нос закладывает постоянно, дело не в технике дыхания — приходите на осмотр.</p>
+          <p class="note" data-i18n="lab.nose.note">Не делайте упражнение при головокружении. Это релаксация, а не лечение.</p>
+        </div>
+        <div class="lab-widget nose-widget">
+          <div class="breath" id="breath"><div class="breath-core"></div><div class="breath-ring"></div><div class="breath-txt"><b id="breathTxt">Готовы?</b><small id="breathSub"></small></div></div>
+          <button class="btn btn-coral" id="breathBtn" type="button" data-i18n="lab.nose.start">Начать</button>
+          <p class="lab-msg" id="breathMsg" aria-live="polite"></p>
+        </div>
+      </div>
+      <!-- Горло -->
+      <div class="lab-panel" data-panel="throat">
+        <div class="lab-info">
+          <h3 data-i18n="lab.throat.h">Сколько вы можете тянуть «а-а-а»</h3>
+          <p data-i18n="lab.throat.p">Удерживайте кнопку и тяните ровный звук «а» на одном выдохе. Время максимальной фонации — простой показатель работы связок и дыхания. У взрослых обычно 15–25 секунд.</p>
+          <p class="note" data-i18n="lab.throat.note">Меньше 10 секунд, хрипота дольше двух недель или боль при разговоре — повод показаться врачу.</p>
+        </div>
+        <div class="lab-widget throat-widget">
+          <div class="voice-bars" id="voiceBars" aria-hidden="true"></div>
+          <div class="timer"><b id="mptTime">0.0</b><small data-i18n="lab.throat.sec">сек</small></div>
+          <button class="hold" id="holdBtn" type="button"><span data-i18n="lab.throat.hold">Нажмите и держите</span></button>
+          <p class="lab-msg" id="mptMsg" aria-live="polite"></p>
+        </div>
+      </div>
+    </div>
+    <p class="lab-cta" data-reveal><a href="#booking" class="btn btn-ghost-light magnetic"><span data-i18n="lab.cta">Хочу проверить по-настоящему</span><svg><use href="#i-arrow"/></svg></a></p>
+  </div>
+</section>
+
+<!-- ============ КАК ПРОХОДИТ ПРИЁМ ============ -->
+<section class="sec sec-paper" id="process">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="kicker" data-reveal data-i18n="proc.kicker">Как это работает</p>
+      <h2 data-split data-i18n="proc.title">От записи до выздоровления</h2>
+    </div>
+    <ol class="steps" id="steps">
+      <li data-reveal><span class="n">01</span><h3 data-i18n="proc.s1.t">Запись</h3><p data-i18n="proc.s1.p">Онлайн за минуту, по телефону или через чат. Выберите удобное время.</p></li>
+      <li data-reveal style="--d:.1s"><span class="n">02</span><h3 data-i18n="proc.s2.t">Подтверждение</h3><p data-i18n="proc.s2.p">Регистратура подтвердит запись и напомнит о визите. Без сюрпризов.</p></li>
+      <li data-reveal style="--d:.2s"><span class="n">03</span><h3 data-i18n="proc.s3.t">Приём</h3><p data-i18n="proc.s3.p">Осмотр, диагностика на месте и разговор без спешки: всё объясним и покажем на экране.</p></li>
+      <li data-reveal style="--d:.3s"><span class="n">04</span><h3 data-i18n="proc.s4.t">План и связь</h3><p data-i18n="proc.s4.p">Чёткий план лечения. Остались вопросы — напишите в чат, мы ответим.</p></li>
+    </ol>
+  </div>
+</section>
+
+<!-- ============ ВРАЧИ ============ -->
+<section class="sec sec-sand" id="doctors">
+  <div class="wrap">
+    <div class="sec-head">
+      <p class="kicker" data-reveal data-i18n="doc.kicker">Команда</p>
+      <h2 data-split data-i18n="doc.title">Врачи, которым доверяют своих близких</h2>
+    </div>
+    <div class="docs" id="docsGrid"></div>
+  </div>
+</section>
+
+<!-- ============ НОВОСТИ ============ -->
+<section class="sec sec-paper" id="news">
+  <div class="wrap">
+    <div class="sec-head row">
+      <div>
+        <p class="kicker" data-reveal data-i18n="news.kicker">Журнал клиники</p>
+        <h2 data-split data-i18n="news.title">Новости и советы</h2>
+      </div>
+      <a class="link-arrow" href="/news" data-reveal><span data-i18n="news.all">Все новости</span><svg><use href="#i-arrow"/></svg></a>
+    </div>
+    <div class="news-grid" id="newsGrid"></div>
+  </div>
+</section>
+
+<!-- ============ FAQ ============ -->
+<section class="sec sec-sand" id="faq">
+  <div class="wrap faq-wrap">
+    <div class="sec-head">
+      <p class="kicker" data-reveal data-i18n="faq.kicker">Частые вопросы</p>
+      <h2 data-split data-i18n="faq.title">Коротко о главном</h2>
+      <p class="lead" data-reveal data-i18n="faq.lead">Не нашли ответ? Напишите нам в чат — ответим в рабочее время.</p>
+    </div>
+    <div class="faq">
+      <details data-reveal><summary data-i18n="faq.q1">Нужна ли предварительная запись?</summary><p data-i18n="faq.a1">Мы принимаем по записи — так вам не придётся ждать в коридоре. Если ситуация срочная, позвоните: постараемся принять в этот же день.</p></details>
+      <details data-reveal><summary data-i18n="faq.q2">Вы принимаете детей?</summary><p data-i18n="faq.a2">Да, у нас принимает детский оториноларинголог. Возраст ребёнка лучше указать при записи — мы подберём время и врача.</p></details>
+      <details data-reveal><summary data-i18n="faq.q3">Как подготовиться к приёму?</summary><p data-i18n="faq.a3">Возьмите документы и прежние выписки или снимки, если они есть. Накануне не чистите уши палочками, чтобы врач увидел реальную картину. С ребёнком возьмите любимую игрушку.</p></details>
+      <details data-reveal><summary data-i18n="faq.q4">Врач ответит онлайн?</summary><p data-i18n="faq.a4">Регистратура отвечает в чате на сайте в рабочее время и подскажет, к какому специалисту записаться. Онлайн-переписка не заменяет осмотра и не ставит диагноз.</p></details>
+      <details data-reveal><summary data-i18n="faq.q5">Что делать, если очень больно или трудно дышать?</summary><p data-i18n="faq.a5">Не ждите приёма — вызовите скорую помощь по номеру 103. Сильная боль, высокая температура, кровотечение, затруднённое дыхание — это неотложные состояния.</p></details>
+      <details data-reveal><summary data-i18n="faq.q6">Как перенести или отменить запись?</summary><p data-i18n="faq.a6">Позвоните нам или напишите в чат — просто предупредите заранее, и мы освободим время для другого пациента.</p></details>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ЗАПИСЬ ============ -->
+<section class="sec sec-ink booking" id="booking">
+  <div class="booking-bg" aria-hidden="true"></div>
+  <div class="wrap book-grid">
+    <div class="book-copy">
+      <p class="kicker" data-reveal data-i18n="book.kicker">Онлайн-запись</p>
+      <h2 data-split data-i18n="book.title">Выберите время — остальное мы возьмём на себя</h2>
+      <p class="lead" data-reveal data-i18n="book.lead">Свободные окна обновляются в реальном времени. После отправки регистратура подтвердит запись.</p>
+      <ul class="book-points" data-reveal>
+        <li><svg><use href="#i-clock"/></svg><span id="bookHours">Пн–Сб, 09:00–18:00</span></li>
+        <li><svg><use href="#i-phone"/></svg><a id="bookPhone" href="tel:+998712000000">+998 71 200-00-00</a></li>
+        <li><svg><use href="#i-chat"/></svg><button type="button" class="linkish" id="bookChat" data-i18n="book.chat">Или напишите в чат</button></li>
+      </ul>
+    </div>
+
+    <form class="book-card" id="bookForm" novalidate data-reveal>
+      <div class="field">
+        <label for="fService" data-i18n="book.service">Что беспокоит / услуга</label>
+        <select id="fService" name="service_id"><option value="" data-i18n="book.any">Не знаю / консультация</option></select>
+      </div>
+      <div class="field">
+        <label for="fStaff" data-i18n="book.doctor">Врач</label>
+        <select id="fStaff" name="staff_id"><option value="" data-i18n="book.anydoc">Любой свободный</option></select>
+      </div>
+      <div class="field">
+        <label data-i18n="book.date">Дата</label>
+        <div class="dates" id="dates" role="listbox"></div>
+      </div>
+      <div class="field">
+        <label data-i18n="book.time">Время</label>
+        <div class="slots" id="slots" aria-live="polite"><p class="muted" data-i18n="book.pickdate">Сначала выберите дату</p></div>
+      </div>
+      <div class="field-row">
+        <div class="field"><label for="fName" data-i18n="book.name">Ваше имя</label><input id="fName" name="name" autocomplete="name" required maxlength="80" placeholder="Алишер"></div>
+        <div class="field"><label for="fPhone" data-i18n="book.phone">Телефон</label><input id="fPhone" name="phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="+998 90 123-45-67"></div>
+      </div>
+      <div class="field"><label for="fComment" data-i18n="book.comment">Комментарий (необязательно)</label><textarea id="fComment" name="comment" rows="2" maxlength="500" placeholder=""></textarea></div>
+      <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <p class="form-error" id="bookErr" role="alert"></p>
+      <button class="btn btn-coral btn-lg btn-block magnetic" type="submit" id="bookSubmit"><span data-i18n="book.submit">Записаться</span><svg><use href="#i-arrow"/></svg></button>
+      <p class="fine" data-i18n="book.fine">Отправляя форму, вы соглашаетесь на обработку контактных данных для записи на приём.</p>
+
+      <div class="book-done" id="bookDone" hidden>
+        <div class="done-ring"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" pathLength="1"/><path d="M15 27l8 8 14-16" pathLength="1"/></svg></div>
+        <h3 data-i18n="book.done.t">Заявка принята!</h3>
+        <p id="doneText"></p>
+        <button class="btn btn-ghost-light" type="button" id="doneAgain" data-i18n="book.done.again">Записать ещё одного человека</button>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- ============ КОНТАКТЫ ============ -->
+<section class="sec sec-paper" id="contacts">
+  <div class="wrap contact-grid">
+    <div>
+      <p class="kicker" data-reveal data-i18n="cont.kicker">Как нас найти</p>
+      <h2 data-split data-i18n="cont.title">Приходите — вам будут рады</h2>
+      <ul class="contact-list">
+        <li data-reveal><svg><use href="#i-pin"/></svg><div><small data-i18n="cont.addr">Адрес</small><b id="cAddr">—</b></div></li>
+        <li data-reveal style="--d:.08s"><svg><use href="#i-phone"/></svg><div><small data-i18n="cont.phone">Телефон</small><a id="cPhone" href="#">—</a></div></li>
+        <li data-reveal style="--d:.16s"><svg><use href="#i-clock"/></svg><div><small data-i18n="cont.hours">Часы работы</small><b id="cHours">—</b></div></li>
+        <li data-reveal style="--d:.24s" id="cMailRow" hidden><svg><use href="#i-mail"/></svg><div><small>Email</small><a id="cMail" href="#">—</a></div></li>
+      </ul>
+      <div class="socials" id="socials"></div>
+    </div>
+    <a class="map-card" id="mapCard" href="#" target="_blank" rel="noopener" data-reveal aria-label="Открыть на карте">
+      <svg viewBox="0 0 400 320" class="map-svg" aria-hidden="true">
+        <rect width="400" height="320" fill="#10303f"/>
+        <g stroke="#1e4a5e" stroke-width="10" fill="none" stroke-linecap="round"><path d="M-10 90 L130 70 L260 110 L410 60"/><path d="M60 -10 L90 120 L70 330"/><path d="M200 -10 L230 140 L180 330"/><path d="M-10 230 L150 210 L300 250 L410 220"/><path d="M330 -10 L310 130 L350 330"/></g>
+        <g stroke="#173d50" stroke-width="3" fill="none"><path d="M-10 160 L410 150"/><path d="M130 -10 L140 330"/><path d="M270 -10 L280 330"/></g>
+        <path d="M-10 280 C 80 240 140 300 230 260 S 360 250 410 280 L410 330 L-10 330Z" fill="#0d2a38"/>
+        <path class="route" d="M40 300 C 80 240, 140 230, 190 170 S 250 120, 290 112" fill="none" stroke="#ff6f4e" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round"/>
+        <g class="pin" transform="translate(290 112)"><circle r="26" fill="#ff6f4e" opacity=".18" class="pin-pulse"/><circle r="14" fill="#ff6f4e"/><circle r="5" fill="#0b1e2b"/></g>
+      </svg>
+      <span class="map-open"><span data-i18n="cont.map">Открыть на карте</span><svg><use href="#i-arrow"/></svg></span>
+    </a>
+  </div>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div class="foot-top">
+      <a class="logo" href="#top"><svg class="logo-mark" aria-hidden="true"><use href="#logo"/></svg><span class="logo-word">ota<b>lor</b></span></a>
+      <nav class="foot-links"><a href="#services" data-i18n="nav.services">Услуги</a><a href="#doctors" data-i18n="nav.doctors">Врачи</a><a href="/news" data-i18n="nav.news">Новости</a><a href="#booking" data-i18n="nav.book">Записаться</a></nav>
+    </div>
+    <div class="foot-word" aria-hidden="true">otalor</div>
+    <p class="disclaimer" data-i18n="foot.disc">Материалы сайта носят информационный характер и не заменяют консультацию врача. Имеются противопоказания, необходима консультация специалиста. Скорая помощь — 103.</p>
+    <p class="copy">© <span id="year"></span> otalor</p>
+  </div>
+</footer>
+
+<!-- Чат -->
+<button class="chat-fab magnetic" id="chatFab" type="button" aria-label="Открыть чат с регистратурой"><svg class="i-chat"><use href="#i-chat"/></svg><svg class="i-x"><use href="#i-close"/></svg><span class="badge" id="chatBadge" hidden>1</span></button>
+<section class="chat" id="chat" aria-label="Чат с клиникой" hidden>
+  <header class="chat-head"><div class="avatar"><svg><use href="#logo"/></svg></div><div><b data-i18n="chat.title">Регистратура otalor</b><small data-i18n="chat.sub">Отвечаем в рабочее время</small></div></header>
+  <div class="chat-body" id="chatBody"></div>
+  <form class="chat-new" id="chatNew">
+    <p class="muted" data-i18n="chat.intro">Здравствуйте! Задайте вопрос — ответ придёт сюда же. Это не заменяет приём: при остром состоянии звоните 103.</p>
+    <input name="name" required maxlength="80" data-i18n-ph="chat.name" placeholder="Ваше имя" autocomplete="name">
+    <input name="phone" type="tel" data-i18n-ph="chat.phone" placeholder="Телефон (по желанию)" autocomplete="tel">
+    <textarea name="message" required rows="3" maxlength="2000" data-i18n-ph="chat.msg" placeholder="Ваш вопрос"></textarea>
+    <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="form-error" id="chatErr" role="alert"></p>
+    <button class="btn btn-coral btn-block" type="submit" data-i18n="chat.send">Отправить</button>
+  </form>
+  <form class="chat-reply" id="chatReply" hidden><input name="body" required maxlength="2000" data-i18n-ph="chat.reply" placeholder="Сообщение…" autocomplete="off"><button type="submit" aria-label="Отправить"><svg><use href="#i-send"/></svg></button></form>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>
