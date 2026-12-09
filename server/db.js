@@ -122,6 +122,18 @@ CREATE TABLE IF NOT EXISTS tg_msgmap (
 );
 `);
 
+/* Лёгкие миграции: добавляем колонки в уже существующие базы (CREATE TABLE IF NOT EXISTS их не трогает). */
+function ensureColumn(table, column, ddl) {
+  if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
+}
+ensureColumn('appointments', 'pt_token', 'TEXT');                       // секрет для привязки Telegram пациента
+ensureColumn('appointments', 'pt_chat_id', 'INTEGER');                  // чат пациента в Telegram (напоминания)
+ensureColumn('appointments', 'pt_ack', 'INTEGER NOT NULL DEFAULT 0');   // пациент нажал «Приду»
+ensureColumn('appointments', 'rem_day', 'INTEGER NOT NULL DEFAULT 0');  // напоминание «за сутки» отправлено
+ensureColumn('appointments', 'rem_soon', 'INTEGER NOT NULL DEFAULT 0'); // напоминание «за пару часов» отправлено
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_appt_pt_token ON appointments(pt_token) WHERE pt_token IS NOT NULL');
+db.exec('CREATE INDEX IF NOT EXISTS idx_appt_pt_chat ON appointments(pt_chat_id) WHERE pt_chat_id IS NOT NULL');
+
 const norm = (p) => p.map((v) => (v === undefined ? null : typeof v === 'boolean' ? +v : v));
 export const q = {
   get: (sql, ...p) => db.prepare(sql).get(...norm(p)),

@@ -1,3 +1,4 @@
+import { formatDate } from './datefmt.js';
 import { UZ, dyn } from './i18n.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
@@ -53,9 +54,7 @@ export async function api(path, { method = 'GET', body } = {}) {
 }
 
 /* ----- утилиты ----- */
-export function fmtDate(iso, opts = { day: 'numeric', month: 'long', year: 'numeric' }) {
-  return new Date(iso).toLocaleDateString(lang === 'uz' ? 'uz-UZ' : 'ru-RU', { ...opts, timeZone: 'Asia/Tashkent' });
-}
+export function fmtDate(iso) { return formatDate(iso, lang, { year: true }); }
 export function plural(n, forms) { n = Math.abs(n) % 100; const n1 = n % 10; return n > 10 && n < 20 ? forms[2] : n1 > 1 && n1 < 5 ? forms[1] : n1 === 1 ? forms[0] : forms[2]; }
 export function toast(msg) {
   const el = $('#toast'); if (!el) return;

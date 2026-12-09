@@ -5,7 +5,7 @@ const KEY = 'otalor_thread', SEEN = 'otalor_seen';
 let token = localStorage.getItem(KEY) || '', lastId = 0, open = false, timer = 0, unread = 0, rendered = new Set();
 
 const fab = () => $('#chatFab'), panel = () => $('#chat'), body = () => $('#chatBody');
-const hhmm = (iso) => new Date(iso).toLocaleTimeString(getLang() === 'uz' ? 'uz-UZ' : 'ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
+const hhmm = (iso) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
 
 function bubble(m) {
   if (rendered.has(m.id)) return;

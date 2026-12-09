@@ -1,3 +1,4 @@
+import { formatDate } from './datefmt.js';
 // Онлайн-запись: услуга → врач → дата → свободное время (живые слоты с сервера) → контакты.
 import { $, $$, api, esc, getLang, pick, t, toast } from './common.js';
 
@@ -87,8 +88,11 @@ export function initBooking(d) {
         date: sel.date, time: sel.time, comment: f.get('comment'), website: f.get('website'), lang: getLang(),
       } });
       localStorage.setItem('otalor_contact', JSON.stringify({ name, phone: phoneVal }));
-      const dt = new Date(sel.date + 'T00:00:00Z').toLocaleDateString(getLang() === 'uz' ? 'uz-UZ' : 'ru-RU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+      const dt = formatDate(sel.date + 'T00:00:00Z', getLang(), { weekday: true, tz: 'UTC' });
       $('#doneText').textContent = t('done', { name, date: dt, time: r.time || sel.time });
+      const tg = $('#doneTg');
+      tg.hidden = $('#doneTgHint').hidden = !r.tg_url;
+      if (r.tg_url) tg.href = r.tg_url;
       $('#bookDone').hidden = false;
     } catch (ex) {
       err.textContent = t(`err.${ex.code}`) !== `err.${ex.code}` ? t(`err.${ex.code}`) : t('err.generic');

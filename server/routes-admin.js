@@ -6,7 +6,7 @@ import {
   listThreads, getThread, threadMessages, addMessage, setThreadStatus, dashboardStats, logActivity, uniqueSlug,
 } from './services.js';
 import { login, logout, publicUser, createUser, ROLES, hashPassword, verifyPassword, notifyPrefs } from './auth.js';
-import { botStatus, createLinkCode, unlinkUser, broadcastToStaff } from './bot.js';
+import { botStatus, createLinkCode, unlinkUser, broadcastToStaff, patientLink } from './bot.js';
 import { nowISO, clip, clinicNow } from './util.js';
 
 export const adminRouter = new Router();
@@ -54,6 +54,8 @@ R.get('/api/admin/stats', (req, res, ctx) => {
 /* ---------- записи на приём ---------- */
 const APPT_SELECT = `SELECT a.*, s.name_ru AS staff_name_ru, s.name_uz AS staff_name_uz, sv.name_ru AS service_name_ru, sv.name_uz AS service_name_uz
   FROM appointments a LEFT JOIN staff s ON s.id=a.staff_id LEFT JOIN services sv ON sv.id=a.service_id`;
+/** Секрет привязки Telegram пациента наружу не отдаём — только признак «подключён». */
+const apptOut = ({ pt_token, pt_chat_id, ...a }) => ({ ...a, pt_linked: !!pt_chat_id });
 R.get('/api/admin/appointments', (req, res, ctx) => {
   need(ctx);
   const p = ctx.query, where = [], args = [];
@@ -64,7 +66,13 @@ R.get('/api/admin/appointments', (req, res, ctx) => {
   if (p.get('q')) { where.push('(a.name LIKE ? OR a.phone LIKE ?)'); args.push(`%${p.get('q')}%`, `%${p.get('q').replace(/\D/g, '') || p.get('q')}%`); }
   if (ctx.user.role === 'doctor') { where.push('a.staff_id=?'); args.push(ctx.user.staff_id || -1); }
   const rows = q.all(`${APPT_SELECT} ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY a.date DESC, a.time DESC LIMIT 500`, ...args);
-  sendJSON(req, res, 200, rows);
+  sendJSON(req, res, 200, rows.map(apptOut));
+});
+R.get('/api/admin/appointments/:id/tg-link', (req, res, ctx) => {
+  need(ctx, 'admin', 'reception');
+  const a = getAppointment(+ctx.params.id);
+  if (!a) throw new HttpError(404, 'not_found');
+  sendJSON(req, res, 200, { url: patientLink(a), linked: !!a.pt_chat_id, bot_enabled: botStatus().enabled });
 });
 R.patch('/api/admin/appointments/:id', async (req, res, ctx) => {
   need(ctx);
@@ -75,7 +83,7 @@ R.patch('/api/admin/appointments/:id', async (req, res, ctx) => {
   const patch = {};
   for (const k of ['status', 'note', 'staff_id', 'date', 'time']) if (b[k] !== undefined) patch[k] = b[k];
   if (ctx.user.role === 'doctor') delete patch.staff_id;
-  sendJSON(req, res, 200, updateAppointment(cur.id, patch, actorOf(ctx)));
+  sendJSON(req, res, 200, apptOut(updateAppointment(cur.id, patch, actorOf(ctx))));
 });
 R.delete('/api/admin/appointments/:id', (req, res, ctx) => {
   need(ctx, 'admin', 'reception');
@@ -200,8 +208,10 @@ R.put('/api/admin/settings', async (req, res, ctx) => {
   const b = await json(req);
   const checks = {
     work_start: /^([01]\d|2[0-3]):[0-5]\d$/, work_end: /^([01]\d|2[0-3]):[0-5]\d$/, digest_time: /^([01]\d|2[0-3]):[0-5]\d$/,
-    slot_min: /^\d{2,3}$/, remind_min: /^\d{1,3}$/, nudge_min: /^\d{1,3}$/, work_days: /^[0-6](,[0-6])*$/,
+    slot_min: /^\d{2,3}$/, remind_min: /^\d{1,3}$/, nudge_min: /^\d{1,3}$/, pt_remind: /^[01]$/, pt_day_h: /^(?:[2-9]|[1-9]\d|1[0-6]\d)$/, pt_soon_h: /^[1-9]\d?$/, work_days: /^[0-6](,[0-6])*$/,
   };
+  const cur = getSettings();
+  if (+(b.pt_soon_h ?? cur.pt_soon_h) >= +(b.pt_day_h ?? cur.pt_day_h)) throw new HttpError(400, 'bad_pt_soon_h'); // второе напоминание должно быть ближе к приёму, чем первое
   for (const k of EDITABLE_SETTING_KEYS) {
     if (b[k] === undefined) continue;
     const v = clip(b[k], 300);

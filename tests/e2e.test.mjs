@@ -77,6 +77,9 @@ test('XSS: имя пациента не попадает в HTML как разм
   assert.ok(r.data.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
   assert.ok(r.data.includes('og:title'));
   q.run(`UPDATE news SET title_ru=? WHERE slug=?`, 'otalor открывает двери: ЛОР-помощь с отцовской заботой', t);
+  // узбекская версия: даты написаны вручную (локаль uz-UZ есть не везде и давала «M12 9, Wed»)
+  const uz = await api('GET', `/news/${t}`, undefined, { Cookie: 'lang=uz' });
+  assert.match(uz.data, /\d{1,2}-(yanvar|fevral|mart|aprel|may|iyun|iyul|avgust|sentabr|oktabr|noyabr|dekabr), \d{4}-yil/);
 });
 
 /* ---------------- чат ---------------- */
@@ -158,7 +161,7 @@ const mid = (re, chat = ADMIN_CHAT) => fake.lastTo(chat, re)?.message_id;
 
 test('бот: чужим — отказ, привязка по одноразовому коду', async () => {
   fake.text(999, '/today');
-  await fake.waitFor(() => fake.lastTo(999, /служебный бот/));
+  await fake.waitFor(() => fake.lastTo(999, /напоминалка/));
   fake.text(999, '/start LWRONGCODE');
   await fake.waitFor(() => fake.lastTo(999, /недействителен/));
   const adm = q.get(`SELECT id FROM users WHERE login='admin'`);
@@ -321,5 +324,178 @@ test('бот: объявление всем сотрудникам (только
   fake.text(DOC_CHAT, '/unlink');
   await fake.waitFor(() => !q.get(`SELECT tg_chat_id FROM users WHERE login='doc1'`).tg_chat_id);
   fake.text(DOC_CHAT, '/today');
-  await fake.waitFor(() => fake.sent.filter((s) => s.chat_id === DOC_CHAT && /служебный бот/.test(s.text)).length >= 1);
+  await fake.waitFor(() => fake.sent.filter((s) => s.chat_id === DOC_CHAT && /напоминалка/.test(s.text)).length >= 1); // отвязанный врач теперь «чужой»: служебных данных не получает
+});
+
+/* ---------------- напоминания пациентам в Telegram ---------------- */
+const P1 = 4001, P2 = 4002, P3 = 4003;
+const since = (n, chat, re) => fake.sent.slice(n).find((s) => s.chat_id === chat && re.test(s.text));
+const at = (mins) => {
+  const n = clinicNow(), t = (+n.time.slice(0, 2)) * 60 + (+n.time.slice(3)) + mins;
+  return { date: addDays(n.date, Math.floor(t / 1440)), time: `${String(Math.floor((t % 1440) / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}` };
+};
+const mkAppt = (mins, extra = {}) => {
+  const w = at(mins), ts = new Date().toISOString(), tok = `tok${Math.random().toString(36).slice(2)}${Date.now()}`;
+  const r = q.run(`INSERT INTO appointments(name,phone,service_id,staff_id,date,time,status,source,lang,pt_token,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+    extra.name || 'Пациент Тест', extra.phone || '+998900000099', 1, extra.staff_id ?? 2, w.date, w.time, extra.status || 'confirmed', 'phone', extra.lang || 'ru', tok, ts, ts);
+  return { ...S.getAppointment(r.lastInsertRowid), pt_token: tok };
+};
+const link = async (chat, a) => { const n = fake.sent.length; fake.text(chat, `/start a_${a.pt_token}`); return fake.waitFor(() => since(n, chat, /./)); };
+
+test('пациент: запись с сайта отдаёт ссылку, токен не светится в админ-API, чужой/левый токен не работает', async () => {
+  const r = await api('POST', '/api/appointments', { name: 'Дильшод', phone: '+998901112200', date: TOMORROW, time: '18:00', service_id: 1, lang: 'ru' });
+  assert.equal(r.status, 201);
+  assert.match(r.data.tg_url, /^https:\/\/t\.me\/otalor_test_bot\?start=a_[\w-]{16}$/);
+  const token = r.data.tg_url.split('a_')[1];
+  const list = (await api('GET', '/api/admin/appointments?q=Дильшод')).data;
+  assert.equal(list.length, 1); assert.equal(list[0].pt_linked, false);
+  assert.ok(!JSON.stringify(list).includes(token), 'секрет привязки не уходит в список записей');
+  assert.equal((await api('GET', `/api/admin/appointments/${r.data.id}/tg-link`)).data.url, r.data.tg_url);
+
+  let n = fake.sent.length; fake.text(P1, '/start a_nonexistent_token_123');
+  await fake.waitFor(() => since(n, P1, /недействительна/));
+  n = fake.sent.length; fake.text(P1, `/start a_${token}`);
+  const ok = await fake.waitFor(() => since(n, P1, /Напоминания подключены/));
+  assert.match(ok.text, /Дильшод|18:00/); assert.match(ok.text, /18:00/);
+  const kbd = ok.reply_markup.inline_keyboard.flat().map((b) => b.callback_data);
+  assert.ok(kbd.includes(`p:ack:${r.data.id}`) && kbd.includes(`p:cx:${r.data.id}`) && kbd.includes(`p:mv:${r.data.id}`));
+  assert.equal(S.getAppointment(r.data.id).pt_chat_id, P1);
+  assert.equal((await api('GET', '/api/admin/appointments?q=Дильшод')).data[0].pt_linked, true);
+  // ссылку нельзя «увести» в другой чат
+  n = fake.sent.length; fake.text(P2, `/start a_${token}`);
+  await fake.waitFor(() => since(n, P2, /уже подключена к другому/));
+  assert.equal(S.getAppointment(r.data.id).pt_chat_id, P1);
+});
+
+test('пациент: персонал подтверждает/переносит/отменяет → пациент узнаёт сам', async () => {
+  const a = mkAppt(60 * 30, { status: 'new', staff_id: 3 }); await link(P2, a);
+  let n = fake.sent.length;
+  S.updateAppointment(a.id, { status: 'confirmed' }, 'Регистратура');
+  await fake.waitFor(() => since(n, P2, /Клиника подтвердила/));
+  n = fake.sent.length;
+  const w = at(60 * 31);
+  S.updateAppointment(a.id, { date: w.date, time: w.time }, 'Регистратура');
+  const mv = await fake.waitFor(() => since(n, P2, /Ваша запись изменена/));
+  assert.ok(mv.text.includes(w.time));
+  n = fake.sent.length;
+  S.updateAppointment(a.id, { status: 'cancelled' }, 'Регистратура');
+  await fake.waitFor(() => since(n, P2, /отменена клиникой/));
+  // отменённая запись больше не напоминает и кнопки не работают
+  S.setSetting('pt_day_h', '100');
+  n = fake.sent.length; await bot._tick();
+  assert.ok(!since(n, P2, /напоминаем|Скоро приём/i));
+  S.setSetting('pt_day_h', '24');
+  fake.click(P2, 1, `p:ack:${a.id}`);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(S.getAppointment(a.id).pt_ack, 0);
+});
+
+test('пациент: напоминания за сутки и за пару часов — по одному разу, без «догонов»', async () => {
+  S.setSetting('pt_remind', '1'); S.setSetting('pt_day_h', '24'); S.setSetting('pt_soon_h', '2');
+  const a = mkAppt(26 * 60); await link(P3, a);             // до приёма 26 ч — вне окна «за сутки»
+  assert.equal(S.getAppointment(a.id).rem_day, 0);
+  let n = fake.sent.length; await bot._tick();
+  assert.ok(!since(n, P3, /./), 'рано — тишина');
+  S.setSetting('pt_day_h', '30');                           // «наступили» сутки
+  n = fake.sent.length; await bot._tick();
+  const d1 = await fake.waitFor(() => since(n, P3, /Напоминаем о приёме/));
+  assert.ok(d1.reply_markup.inline_keyboard.flat().length === 3);
+  n = fake.sent.length; await bot._tick();
+  assert.ok(!since(n, P3, /./), 'повтор не шлём');
+  S.setSetting('pt_day_h', '24');
+  // перенос на «через 90 минут»: флаги сброшены, приходит уведомление и затем «скоро приём»
+  const w = at(90); n = fake.sent.length;
+  S.updateAppointment(a.id, { date: w.date, time: w.time }, 'Регистратура');
+  await fake.waitFor(() => since(n, P3, /Ваша запись изменена/));
+  assert.equal(S.getAppointment(a.id).rem_soon, 0);
+  n = fake.sent.length; await bot._tick();
+  await fake.waitFor(() => since(n, P3, /Скоро приём/));
+  n = fake.sent.length; await bot._tick();
+  assert.ok(!since(n, P3, /./));
+  // запись, поставленная «впритык» (до приёма 100 мин), получает только «скоро», а не оба сообщения
+  const b = mkAppt(100, { phone: '+998900000077' }); q.run('UPDATE appointments SET pt_chat_id=? WHERE id=?', P3, b.id);
+  S.setSetting('pt_soon_h', '3');
+  n = fake.sent.length; await bot._tick();
+  await fake.waitFor(() => since(n, P3, /Скоро приём/));
+  assert.ok(!since(n, P3, /Напоминаем о приёме/));
+  S.setSetting('pt_soon_h', '2');
+  // выключатель
+  const c = mkAppt(60, { phone: '+998900000066' }); q.run('UPDATE appointments SET pt_chat_id=? WHERE id=?', P3, c.id);
+  S.setSetting('pt_remind', '0'); n = fake.sent.length; await bot._tick();
+  assert.ok(!since(n, P3, /./), 'при выключенной настройке — тишина');
+  S.setSetting('pt_remind', '1');
+});
+
+test('пациент: кнопки «Приду», «Перенести», «Не смогу» → персонал получает сигнал', async () => {
+  const a = mkAppt(8 * 60, { name: 'Шахноза', staff_id: 4 }); await link(P1, a);
+  const cardMsg = fake.lastTo(P1, /Напоминания подключены/).message_id;
+  let n = fake.sent.length;
+  fake.click(P1, cardMsg, `p:ack:${a.id}`);
+  await fake.waitFor(() => S.getAppointment(a.id).pt_ack === 1);
+  const toStaff = await fake.waitFor(() => since(n, ADMIN_CHAT, /Пациент подтвердил приход/));
+  assert.match(toStaff.text, /Шахноза/);
+  // чужой чат не может нажимать кнопки этой записи
+  fake.click(P2, 7, `p:cx:${a.id}`); fake.click(P2, 7, `p:cxy:${a.id}`);
+  await new Promise((r) => setTimeout(r, 250));
+  assert.equal(S.getAppointment(a.id).status, 'confirmed');
+  // «Перенести»: один сигнал персоналу, не спамим при повторных нажатиях
+  n = fake.sent.length;
+  fake.click(P1, cardMsg, `p:mv:${a.id}`); fake.click(P1, cardMsg, `p:mv:${a.id}`);
+  await fake.waitFor(() => since(n, ADMIN_CHAT, /просит перенести/));
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(fake.sent.slice(n).filter((s) => s.chat_id === ADMIN_CHAT && /просит перенести/.test(s.text)).length, 1);
+  // «Не смогу»: сначала подтверждение, потом отмена, персонал уведомлён, пациенту не приходит «отменена клиникой»
+  fake.click(P1, cardMsg, `p:cx:${a.id}`);
+  await fake.waitFor(() => fake.edits.some((e) => e.message_id === cardMsg && /Точно отменить/.test(e.text)));
+  assert.equal(S.getAppointment(a.id).status, 'confirmed', 'пока не подтвердил — запись жива');
+  n = fake.sent.length;
+  fake.click(P1, cardMsg, `p:cxy:${a.id}`);
+  await fake.waitFor(() => S.getAppointment(a.id).status === 'cancelled');
+  await fake.waitFor(() => since(n, ADMIN_CHAT, /Пациент отменил запись/));
+  await new Promise((r) => setTimeout(r, 200));
+  assert.ok(!since(n, P1, /отменена клиникой/));
+  assert.match(q.get('SELECT text FROM activity WHERE text LIKE ? ORDER BY id DESC LIMIT 1', `%#${a.id}%`).text, /cancelled/);
+});
+
+test('пациент: узбекский язык, /my, /stop, неизвестный чат', async () => {
+  const a = mkAppt(5 * 60, { lang: 'uz', name: 'Otabek' });
+  let n = fake.sent.length; fake.text(5001, `/start a_${a.pt_token}`);
+  const m = await fake.waitFor(() => since(n, 5001, /Eslatmalar yoqildi/));
+  assert.match(m.text, /bugun|ertaga|yak|dush|sesh|chor|pay|juma|shan/);
+  assert.ok(m.reply_markup.inline_keyboard.flat().some((b) => /Kelaman/.test(b.text)));
+  n = fake.sent.length; fake.text(5001, '/my');
+  await fake.waitFor(() => since(n, 5001, /otalor qabuliga yozilish/));
+  n = fake.sent.length; fake.text(5001, 'привет');
+  await fake.waitFor(() => since(n, 5001, /eslatma botiman/));
+  n = fake.sent.length; fake.text(5001, '/stop');
+  await fake.waitFor(() => since(n, 5001, /eslatmalar o‘chirildi/));
+  assert.equal(S.getAppointment(a.id).pt_chat_id, null);
+  // чат без записей получает дружелюбную справку на двух языках, а не «служебный бот»
+  n = fake.sent.length; fake.text(5999, 'здравствуйте');
+  const h = await fake.waitFor(() => since(n, 5999, /./));
+  assert.match(h.text, /напоминалка/); assert.match(h.text, /eslatma/); assert.ok(!/служебный/.test(h.text));
+  // и по-прежнему не получает ничего служебного
+  n = fake.sent.length; fake.text(5999, '/today'); await new Promise((r) => setTimeout(r, 250));
+  assert.ok(!since(n, 5999, /Сегодня|записей/i));
+});
+
+test('настройки напоминаний: валидация, миграция старой базы', async () => {
+  assert.equal((await api('PUT', '/api/admin/settings', { pt_day_h: '2', pt_soon_h: '5' })).data.error, 'bad_pt_soon_h');
+  assert.equal((await api('PUT', '/api/admin/settings', { pt_day_h: '999' })).data.error, 'bad_pt_day_h');
+  assert.equal((await api('PUT', '/api/admin/settings', { pt_remind: 'yes' })).data.error, 'bad_pt_remind');
+  assert.equal((await api('PUT', '/api/admin/settings', { pt_day_h: '24', pt_soon_h: '2', pt_remind: '1' })).status, 200);
+  // база, созданная до обновления (без новых колонок), должна открыться и дополниться
+  const { spawnSync } = await import('node:child_process');
+  const { DatabaseSync } = await import('node:sqlite');
+  const file = path.join(tmp, 'old.db');
+  const old = new DatabaseSync(file);
+  old.exec(`CREATE TABLE appointments (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, phone TEXT NOT NULL, service_id INTEGER, staff_id INTEGER, date TEXT NOT NULL, time TEXT NOT NULL, comment TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new', note TEXT NOT NULL DEFAULT '', source TEXT NOT NULL DEFAULT 'site', reminded INTEGER NOT NULL DEFAULT 0, lang TEXT NOT NULL DEFAULT 'ru', created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+    INSERT INTO appointments(name,phone,date,time,created_at,updated_at) VALUES('Старая','+998900000001','2030-01-01','10:00','x','x');`);
+  old.close();
+  const code = `import { q } from '${path.resolve('server/db.js')}'; import { getAppointment } from '${path.resolve('server/services.js')}'; import { patientLink } from '${path.resolve('server/bot.js')}';
+    const a = getAppointment(1); console.log(JSON.stringify({ name: a.name, rem_day: a.rem_day, pt_ack: a.pt_ack, pt_chat_id: a.pt_chat_id, link: patientLink(a), tok: !!q.get('SELECT pt_token FROM appointments WHERE id=1').pt_token }));`;
+  const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', code], { env: { ...process.env, DB_FILE: file, TELEGRAM_BOT_TOKEN: '' }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout.trim().split('\n').pop());
+  assert.deepEqual({ name: out.name, rem_day: out.rem_day, pt_ack: out.pt_ack, pt_chat_id: out.pt_chat_id, link: out.link }, { name: 'Старая', rem_day: 0, pt_ack: 0, pt_chat_id: null, link: null });
 });

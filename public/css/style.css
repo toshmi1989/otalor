@@ -322,6 +322,7 @@ input.bad { border-color: #d6401f; }
 .book-done h3 { font: 700 28px var(--font-d); letter-spacing: -.04em; color: var(--ink); }
 .book-done p { color: var(--muted); max-width: 380px; }
 .book-done .btn-ghost-light { color: var(--ink); border-color: var(--line); }
+.book-done .fine { max-width: 340px; }
 .done-ring { width: 96px; height: 96px; }
 .done-ring svg { width: 100%; height: 100%; stroke-linecap: round; stroke-linejoin: round; }
 .done-ring circle { stroke: var(--teal); stroke-width: 3; stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw .8s var(--ease) forwards; }

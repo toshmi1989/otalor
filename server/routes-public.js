@@ -5,8 +5,10 @@ import { Router, readBody, sendJSON, sendHTML, send, parseCookies, clientIp } fr
 import {
   HttpError, getSettings, PUBLIC_SETTING_KEYS, slotsFor, createAppointment, createThread, getThreadByToken, threadMessages, addMessage,
 } from './services.js';
+import { patientLink } from './bot.js';
 import { rateLimit, rateCheck, esc, PUBLIC_URL, clip, clinicNow } from './util.js';
 import { renderMd } from '../public/js/md.js';
+import { formatDate } from '../public/js/datefmt.js';
 
 export const publicRouter = new Router();
 const R = publicRouter;
@@ -55,7 +57,7 @@ R.post('/api/appointments', async (req, res) => {
   if (!rateCheck(`appt:${clientIp(req)}`, 12, 3600e3)) throw new HttpError(429, 'too_many_requests'); // успешные записи с одного IP
   const a = createAppointment(b, 'site');
   rateLimit(`appt:${clientIp(req)}`, 12, 3600e3);
-  sendJSON(req, res, 201, { ok: true, id: a.id, date: a.date, time: a.time });
+  sendJSON(req, res, 201, { ok: true, id: a.id, date: a.date, time: a.time, tg_url: patientLink(a) });
 });
 
 /* ----- чат с клиникой (по секретному токену, который хранится у пациента в браузере) ----- */
@@ -83,7 +85,7 @@ R.post('/api/threads/:token/messages', async (req, res, ctx) => {
 
 /* ----- SEO: страница статьи (рендерится на сервере), sitemap, robots ----- */
 const articleTpl = () => fs.readFileSync(path.join(ROOT, 'public', 'article.html'), 'utf8');
-const fmtDate = (iso, lang) => new Date(iso).toLocaleDateString(lang === 'uz' ? 'uz-UZ' : 'ru-RU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Tashkent' });
+const fmtDate = (iso, lang) => formatDate(iso, lang, { year: true });
 
 R.get('/news/:slug', (req, res, ctx) => {
   const n = q.get('SELECT * FROM news WHERE slug=? AND published=1', ctx.params.slug);

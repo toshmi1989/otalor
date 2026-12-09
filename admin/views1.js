@@ -90,9 +90,22 @@ export async function appointmentsView(el, app) {
     acts.push(h('button', { class: 'icon-btn', type: 'button', title: 'Открыть', 'aria-label': 'Открыть запись', onclick: () => edit(a) }, ic('edit')));
     return h('div', { class: `appt ${a.status === 'new' ? 'is-new' : ''}`, style: { animationDelay: `${Math.min(i, 12) * 25}ms` } },
       h('div', { class: 'when' }, a.time, h('small', {}, a.date === today ? 'сегодня' : fmtD(a.date))),
-      h('div', { class: 'who' }, h('b', {}, a.name), h('a', { href: `tel:${a.phone}` }, prettyPhone(a.phone)), a.comment ? h('div', { class: 'c' }, `💬 ${a.comment}`) : null, a.note ? h('div', { class: 'c' }, `📝 ${a.note}`) : null),
+      h('div', { class: 'who' }, h('b', {}, a.name, a.pt_linked ? h('span', { title: 'Напоминания в Telegram подключены', style: { marginLeft: '6px' } }, '📲') : null), h('a', { href: `tel:${a.phone}` }, prettyPhone(a.phone)), a.comment ? h('div', { class: 'c' }, `💬 ${a.comment}`) : null, a.note ? h('div', { class: 'c' }, `📝 ${a.note}`) : null),
       h('div', { class: 'what' }, h('b', {}, a.service_name_ru || 'Консультация'), h('div', {}, a.staff_name_ru || 'Врач не выбран'), a.source !== 'site' ? h('div', {}, `источник: ${a.source}`) : null),
       statusBadge(a.status), h('div', { class: 'acts' }, acts));
+  }
+  /** Telegram-напоминания пациенту: статус или ссылка, которую можно отправить ему (например, после записи по телефону). */
+  function tgBox(a) {
+    if (isDoctor) return a.pt_linked ? h('div', { class: 'hint' }, '📲 Напоминания в Telegram подключены') : null;
+    if (a.pt_linked) return h('div', { class: 'hint' }, '📲 Пациент подключил напоминания в Telegram');
+    return h('div', { class: 'field' }, h('label', {}, 'Напоминания в Telegram'),
+      h('button', { class: 'btn sm', type: 'button', onclick: async () => {
+        try {
+          const r = await api(`/api/admin/appointments/${a.id}/tg-link`);
+          if (!r.url) return toast('Бот не настроен: задайте TELEGRAM_BOT_TOKEN', 'err');
+          await navigator.clipboard?.writeText(r.url); toast('Ссылка скопирована — отправьте её пациенту');
+        } catch (ex) { toast(ex.message, 'err'); }
+      } }, ic('copy'), 'Скопировать ссылку для пациента'));
   }
   function edit(a) {
     const sel = h('select', { name: 'status', value: a.status }, Object.entries(STATUS).map(([k, [l]]) => h('option', { value: k }, l)));
@@ -106,7 +119,8 @@ export async function appointmentsView(el, app) {
       a.comment ? h('div', { class: 'card', style: { padding: '12px 14px' } }, `Комментарий пациента: ${a.comment}`) : null,
       h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', {}, 'Статус'), sel), h('div', { class: 'field' }, h('label', {}, 'Врач'), doc)),
       h('div', { class: 'row' }, h('div', { class: 'field' }, h('label', {}, 'Дата'), date), h('div', { class: 'field' }, h('label', {}, 'Время'), time)),
-      h('div', { class: 'field' }, h('label', {}, 'Заметка'), note), err),
+      h('div', { class: 'field' }, h('label', {}, 'Заметка'), note),
+      tgBox(a), err),
     actions: [
       !isDoctor ? h('button', { class: 'btn ghost-danger', type: 'button', style: { marginRight: 'auto' }, onclick: async () => { if (await confirmBox(`Удалить запись ${a.name}? Это необратимо.`)) { await api(`/api/admin/appointments/${a.id}`, { method: 'DELETE' }); m.close(); load(); app.refreshBadges(); } } }, 'Удалить') : null,
       h('button', { class: 'btn', type: 'button', onclick: () => m.close() }, 'Закрыть'),

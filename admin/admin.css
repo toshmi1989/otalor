@@ -91,6 +91,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--c
 .switch input:checked { background: var(--teal); } .switch input:checked::after { transform: translateX(18px); }
 .tabs { display: inline-flex; background: #e8e2d4; border-radius: 12px; padding: 3px; gap: 2px; }
 .tabs button { padding: 6px 16px; border-radius: 9px; font-weight: 800; font-size: 13px; color: var(--muted); } .tabs button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.check { display: flex; gap: 10px; align-items: center; font-weight: 700; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--coral); flex: none; }
 .days { display: flex; gap: 6px; flex-wrap: wrap; }
 .days label { cursor: pointer; } .days input { position: absolute; opacity: 0; }
 .days span { display: grid; place-items: center; width: 44px; height: 40px; border-radius: 10px; border: 1.5px solid var(--line); background: #fff; font-weight: 800; transition: all .2s; }

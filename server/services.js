@@ -26,6 +26,9 @@ export const DEFAULT_SETTINGS = {
   digest_time: '08:00',
   remind_min: '30',
   nudge_min: '15',
+  pt_remind: '1',      // напоминания пациентам в Telegram: 1 — включены
+  pt_day_h: '24',      // первое напоминание — за N часов
+  pt_soon_h: '2',      // второе — за N часов
   bot_username: '',
   setup_done: '0',
 };
@@ -38,7 +41,7 @@ export function setSetting(key, value) {
   q.run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', key, String(value ?? ''));
 }
 export const PUBLIC_SETTING_KEYS = ['phone', 'address_ru', 'address_uz', 'email', 'instagram', 'telegram_channel', 'map_url', 'work_days', 'work_start', 'work_end', 'slot_min', 'bot_username'];
-export const EDITABLE_SETTING_KEYS = [...PUBLIC_SETTING_KEYS.filter((k) => k !== 'bot_username'), 'digest_time', 'remind_min', 'nudge_min'];
+export const EDITABLE_SETTING_KEYS = [...PUBLIC_SETTING_KEYS.filter((k) => k !== 'bot_username'), 'digest_time', 'remind_min', 'nudge_min', 'pt_remind', 'pt_day_h', 'pt_soon_h'];
 
 export function logActivity(actor, text) {
   q.run('INSERT INTO activity(at, actor, text) VALUES(?,?,?)', nowISO(), actor, text);
@@ -92,8 +95,8 @@ export function createAppointment(input, source = 'site') {
   if (dup) throw new HttpError(409, 'duplicate');
   const ts = nowISO();
   const r = q.run(
-    `INSERT INTO appointments(name,phone,service_id,staff_id,date,time,comment,status,source,lang,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'new',?,?,?,?)`,
-    name, phone, serviceId, staffId, date, time, clip(input.comment, 500), source, input.lang === 'uz' ? 'uz' : 'ru', ts, ts,
+    `INSERT INTO appointments(name,phone,service_id,staff_id,date,time,comment,status,source,lang,pt_token,created_at,updated_at) VALUES(?,?,?,?,?,?,?,'new',?,?,?,?,?)`,
+    name, phone, serviceId, staffId, date, time, clip(input.comment, 500), source, input.lang === 'uz' ? 'uz' : 'ru', randomToken(12), ts, ts,
   );
   const row = getAppointment(r.lastInsertRowid);
   bus.emit('appointment:new', row);
@@ -117,10 +120,10 @@ export function updateAppointment(id, patch, actor = 'система') {
     const date = patch.date ?? cur.date, time = patch.time ?? cur.time;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) throw new HttpError(400, 'bad_slot');
     next.date = date; next.time = time;
-    next.reminded = 0;
+    if (date !== cur.date || time !== cur.time) { next.reminded = 0; next.rem_day = 0; next.rem_soon = 0; next.pt_ack = 0; }
   }
-  q.run('UPDATE appointments SET status=?, note=?, staff_id=?, date=?, time=?, reminded=?, updated_at=? WHERE id=?',
-    next.status, next.note, next.staff_id, next.date, next.time, next.reminded, nowISO(), id);
+  q.run('UPDATE appointments SET status=?, note=?, staff_id=?, date=?, time=?, reminded=?, rem_day=?, rem_soon=?, pt_ack=?, updated_at=? WHERE id=?',
+    next.status, next.note, next.staff_id, next.date, next.time, next.reminded, next.rem_day, next.rem_soon, next.pt_ack, nowISO(), id);
   const row = getAppointment(id);
   const changes = [];
   if (row.status !== cur.status) changes.push(`статус → ${row.status}`);

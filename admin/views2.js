@@ -194,6 +194,7 @@ export async function settingsView(el) {
     e.preventDefault(); err.textContent = '';
     const body = Object.fromEntries(new FormData(form).entries());
     body.work_days = $$('input:checked', dayBox).map((i) => i.value).join(',');
+    body.pt_remind = form.elements.pt_remind.checked ? '1' : '0';
     try { await api('/api/admin/settings', { method: 'PUT', body }); toast('Настройки сохранены'); } catch (ex) { err.textContent = ex.message; }
   } },
   h('div', { class: 'card form' }, h('h2', {}, 'Контакты на сайте'),
@@ -207,6 +208,10 @@ export async function settingsView(el) {
   h('div', { class: 'card form' }, h('h2', {}, 'Telegram-бот: автоматика'),
     h('div', { class: 'row row3' }, inp('digest_time', 'Утренняя сводка в', { type: 'time' }), inp('remind_min', 'Напоминать о приёме за, мин', { type: 'number', min: 5, max: 240 }), inp('nudge_min', 'Пинг «пациент ждёт» через, мин', { type: 'number', min: 5, max: 240 })),
     h('p', { class: 'hint' }, 'Время указывается по часовому поясу клиники (CLINIC_TZ на сервере).')),
+  h('div', { class: 'card form' }, h('h2', {}, 'Напоминания пациентам в Telegram'),
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'pt_remind', checked: s.pt_remind === '1' }), h('span', {}, ' Отправлять пациентам напоминания и уведомления об изменении записи')),
+    h('div', { class: 'row' }, inp('pt_day_h', 'Первое напоминание за, часов', { type: 'number', min: 2, max: 169 }), inp('pt_soon_h', 'Второе напоминание за, часов', { type: 'number', min: 1, max: 99 })),
+    h('p', { class: 'hint' }, 'Второе напоминание должно быть ближе к приёму, чем первое. Пациент подключает Telegram сам — кнопкой после записи на сайте — либо вы отправляете ему ссылку из карточки записи. Работает только при заданном TELEGRAM_BOT_TOKEN.')),
   err, h('div', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Сохранить настройки')));
 
   const old = h('input', { type: 'password', autocomplete: 'current-password' }), nw = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'минимум 8 символов' }), perr = h('p', { class: 'err' });
