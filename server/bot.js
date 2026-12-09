@@ -671,11 +671,15 @@ const isOpenNow = (s, now = clinicNow()) => String(s.work_days).split(',').map(N
 
 /** Меню пациента: кнопки Mini App (работают только по https) и «Подтвердить номер». */
 function ptMenu(lang) {
+  // Кнопки reply-клавиатуры с web_app Telegram запускает БЕЗ подписанных данных входа (initData пуст), поэтому здесь обычные текстовые кнопки:
+  // по нажатию бот отвечает inline-кнопкой Mini App (patientCommand), а она initData передаёт.
   const L = TXT[lang], base = appBase();
-  const rows = base ? [[{ text: L.menuBook, web_app: { url: appUrl('book') } }, { text: L.menuMy, web_app: { url: appUrl('my') } }], [{ text: L.menuDocs, web_app: { url: appUrl('doctors') } }]] : [];
+  const rows = base ? [[{ text: L.menuBook }, { text: L.menuMy }], [{ text: L.menuDocs }]] : [];
   rows.push([{ text: L.menuPhone, request_contact: true }]);
   return { keyboard: rows, resize_keyboard: true, is_persistent: true };
 }
+// текст кнопки меню → команда (на обоих языках)
+const PT_MENU_CMD = Object.fromEntries(['ru', 'uz'].flatMap((l) => [[TXT[l].menuBook, '/book'], [TXT[l].menuMy, '/app'], [TXT[l].menuDocs, '/doctors']]));
 const openAppKb = (lang, tab, label) => kb([[{ text: label, web_app: { url: appUrl(tab) } }]]);
 
 /** Запись о пациенте для Telegram-аккаунта; язык нового берём из его записей (если есть), иначе из языка Telegram. */
@@ -850,7 +854,7 @@ async function handleUpdate(up) {
     const msg = up.message;
     if (!msg || msg.chat?.type !== 'private') return; // группы и каналы игнорируем
     const chatId = msg.chat.id;
-    const text = (msg.text || '').trim();
+    let text = (msg.text || '').trim();
     const startM = /^\/start(?:@\w+)?\s+(\S+)/.exec(text);
     if (startM && startM[1].startsWith('a_')) return await linkPatient(chatId, startM[1].slice(2));
     if (startM && startM[1] !== 'phone') {
@@ -860,6 +864,7 @@ async function handleUpdate(up) {
       return send(chatId, `✅ <b>Готово!</b> Telegram подключён к аккаунту <b>${esc(r.user.name)}</b> (${ROLE_RU[r.user.role]}).\n\nМеню ниже. /help — что я умею.`, { reply_markup: menuMarkup(r.user) });
     }
     const u = userByChat(chatId);
+    if (!u && PT_MENU_CMD[text]) text = PT_MENU_CMD[text];
     if (!u && msg.contact) return await handleContact(chatId, msg);
     if (!u && /^\/\w+/.test(text) && await patientCommand(chatId, msg, text)) return;
     if (!u) return await handlePatientText(chatId, text, msg);

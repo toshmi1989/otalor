@@ -21,7 +21,7 @@ const I18N = {
     profTitle: 'Профиль', language: 'Язык', save: 'Сохранить', saved: 'Сохранено', phoneVerified: 'Номер подтверждён', phoneUnverified: 'Номер не подтверждён',
     verify: 'Подтвердить номер в чате', verifyHint: 'Так вы увидите записи, сделанные на сайте по этому номеру, и сможете писать в клинику из Telegram.',
     contacts: 'Контакты клиники', call: 'Позвонить', map: 'Открыть на карте', privacy: 'Данные используются только для записи на приём и напоминаний.',
-    openInTg: 'Откройте кабинет через Telegram-бота клиники', openBot: 'Открыть бота', authFail: 'Не удалось войти. Закройте окно и откройте кабинет заново из чата с ботом.',
+    openInTg: 'Откройте кабинет из чата с ботом: кнопка «Запись/Yozilish» слева от поля ввода или команда /book', openBot: 'Открыть бота', authFail: 'Не удалось войти. Закройте окно и откройте кабинет заново из чата с ботом.',
     offline: 'Нет связи с сервером. Проверьте интернет и попробуйте снова.', retry: 'Повторить',
     err: {
       bad_name: 'Укажите имя (не короче 2 букв).', bad_phone: 'Проверьте номер телефона.', phone_required: 'Укажите телефон — по нему клиника свяжется с вами.', slot_taken: 'Это время уже заняли. Выберите другое.',
@@ -45,7 +45,7 @@ const I18N = {
     profTitle: 'Profil', language: 'Til', save: 'Saqlash', saved: 'Saqlandi', phoneVerified: 'Raqam tasdiqlangan', phoneUnverified: 'Raqam tasdiqlanmagan',
     verify: 'Raqamni chatda tasdiqlash', verifyHint: 'Shunda shu raqam bilan saytda qilingan yozilishlaringizni ko‘rasiz va Telegramdan klinikaga yoza olasiz.',
     contacts: 'Klinika aloqa ma’lumotlari', call: 'Qo‘ng‘iroq qilish', map: 'Xaritada ochish', privacy: 'Ma’lumotlar faqat qabulga yozilish va eslatmalar uchun ishlatiladi.',
-    openInTg: 'Kabinetni klinikaning Telegram-boti orqali oching', openBot: 'Botni ochish', authFail: 'Kirib bo‘lmadi. Oynani yopib, kabinetni bot chatidan qayta oching.',
+    openInTg: 'Kabinetni bot chatidan oching: xabar yozish maydonining chap tomonidagi «Запись/Yozilish» tugmasi yoki /book buyrug‘i', openBot: 'Botni ochish', authFail: 'Kirib bo‘lmadi. Oynani yopib, kabinetni bot chatidan qayta oching.',
     offline: 'Server bilan aloqa yo‘q. Internetni tekshirib, qayta urinib ko‘ring.', retry: 'Qayta urinish',
     err: {
       bad_name: 'Ismni kiriting (kamida 2 harf).', bad_phone: 'Telefon raqamini tekshiring.', phone_required: 'Telefonni kiriting — klinika siz bilan shu raqam orqali bog‘lanadi.', slot_taken: 'Bu vaqt band bo‘lib qoldi. Boshqasini tanlang.',

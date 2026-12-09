@@ -845,9 +845,17 @@ test('бот для пациентов: меню с кнопками Mini App, �
   let n = fake.sent.length; fake.text(CH, '/start');
   const w = await fake.waitFor(() => since(n, CH, /Добро пожаловать/));
   const keys = w.reply_markup.keyboard.flat();
-  assert.deepEqual(keys.filter((k) => k.web_app).map((k) => k.web_app.url), ['https://otalor.test/app/?tab=book', 'https://otalor.test/app/?tab=my', 'https://otalor.test/app/?tab=doctors']);
+  assert.ok(!keys.some((k) => k.web_app), 'web_app в reply-клавиатуре не работает: Telegram не передаёт initData');
+  assert.deepEqual(keys.filter((k) => !k.request_contact).map((k) => k.text), ['📅 Записаться', '🗂 Мои записи', '👨‍⚕️ Врачи']);
   assert.ok(keys.some((k) => k.request_contact), 'есть кнопка «Подтвердить номер»');
-  await new Promise((r) => setTimeout(r, 1100)); // команды меню ограничены: не чаще раза в секунду на чат
+  // нажатие текстовой кнопки меню → inline-кнопка Mini App (она передаёт initData)
+  for (const [btn, tab] of [['📅 Записаться', 'book'], ['🗂 Мои записи', 'my'], ['👨‍⚕️ Врачи', 'doctors']]) {
+    await new Promise((r) => setTimeout(r, 1100)); // команды меню ограничены: не чаще раза в секунду на чат
+    n = fake.sent.length; fake.text(CH, btn);
+    const o = await fake.waitFor(() => since(n, CH, /Откройте кабинет/));
+    assert.equal(o.reply_markup.inline_keyboard[0][0].web_app.url, `https://otalor.test/app/?tab=${tab}`);
+  }
+  await new Promise((r) => setTimeout(r, 1100));
   n = fake.sent.length; fake.text(CH, '/book');
   const b = await fake.waitFor(() => since(n, CH, /Откройте кабинет/));
   assert.equal(b.reply_markup.inline_keyboard[0][0].web_app.url, 'https://otalor.test/app/?tab=book');
@@ -878,7 +886,7 @@ test('бот для пациентов: меню с кнопками Mini App, �
   await new Promise((r) => setTimeout(r, 1100));
   n = fake.sent.length; fake.text(CH, '/start');
   const w2 = await fake.waitFor(() => since(n, CH, /Добро пожаловать/));
-  assert.ok(!w2.reply_markup.keyboard.flat().some((k) => k.web_app));
+  assert.ok(!w2.reply_markup.keyboard.flat().some((k) => k.text === '📅 Записаться'), 'без https кнопок кабинета нет');
   S.setSetting('public_url', '');
 });
 
