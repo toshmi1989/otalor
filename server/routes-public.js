@@ -20,6 +20,12 @@ const limit = (req, key, max, win) => { if (!rateLimit(`${key}:${clientIp(req)}`
 
 const NEWS_CARD = 'id, slug, title_ru, title_uz, excerpt_ru, excerpt_uz, cover, published_at, views';
 
+// Проверка живости для платформы и мониторинга: без пароля, ничего не раскрывает; 503, если база недоступна.
+R.get('/healthz', (req, res) => {
+  try { q.get('SELECT 1 AS ok'); send(req, res, 200, 'ok', { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); }
+  catch { send(req, res, 503, 'db unavailable', { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' }); }
+});
+
 R.get('/api/public', (req, res) => {
   const s = getSettings();
   const settings = Object.fromEntries(PUBLIC_SETTING_KEYS.map((k) => [k, s[k]]));

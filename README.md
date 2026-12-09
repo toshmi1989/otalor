@@ -60,7 +60,9 @@ npm test                    # 26 сквозных тестов (API, админ�
 
 ## Деплой
 
-Готовые файлы лежат в `deploy/`: systemd-сервис, Caddy (автоматический HTTPS), бэкап, скрипт установки. Нужен VPS с Ubuntu 22.04/24.04 (1 ядро, 1 ГБ RAM) и домен с A-записью на IP сервера.
+**Сервер с платформой (`/opt/platform`, `manage.py`, общий Caddy):** см. [`deploy/platform/README.md`](deploy/platform/README.md): там пошаговая инструкция для `otalor.uz`, правка `manage.py` для своего домена и бэкап. Скрипт `install.sh` ниже на таком сервере **не запускайте**.
+
+**Чистый VPS:** готовые файлы лежат в `deploy/`: systemd-сервис, Caddy (автоматический HTTPS), бэкап, скрипт установки. Нужен VPS с Ubuntu 22.04/24.04 (1 ядро, 1 ГБ RAM) и домен с A-записью на IP сервера.
 
 ```bash
 git clone https://github.com/toshmi1989/otalor.git /opt/otalor

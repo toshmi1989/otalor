@@ -1,0 +1,71 @@
+--- manage.py	2026-12-09 10:18:24.490810036 +0000
++++ manage.py	2026-12-09 10:18:24.506773289 +0000
+@@ -10,6 +10,11 @@
+ 
+ Adding a project: add an entry to projects.json, then `deploy <slug>`. Its card appears on the portal
+ and https://<slug>.<base_domain> starts serving it. Standard library only: runs with the system python3.
++
++Optional per-project fields (everything else behaves as before; a project without them renders exactly as it used to):
++    "domains": ["clinic.uz", "www.clinic.uz"]   # own domain(s): the first is canonical, the others redirect to it;
++                                                # the project is then NOT served on <slug>.<base_domain>
++    "portal": false                             # keep the project off the portal's cards (it is still routed)
+ """
+ import json
+ import os
+@@ -53,6 +58,21 @@
+         if p["slug"] in seen or not p["slug"].replace("-", "").isalnum() or p["slug"] != p["slug"].lower():
+             sys.exit(f"projects.json: slug «{p['slug']}» должен быть уникальным, латиницей в нижнем регистре")
+         seen.add(p["slug"])
++    used = {}
++    for p in cfg["projects"]:
++        doms = p.get("domains", [])
++        if not isinstance(doms, list) or not all(isinstance(d, str) for d in doms):
++            sys.exit(f"projects.json: у проекта {p['slug']} поле domains должно быть списком строк")
++        for d in doms:
++            base = cfg.get("base_domain", "")
++            if not re.fullmatch(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+", d):
++                sys.exit(f"projects.json: у проекта {p['slug']} домен «{d}» — только латиница в нижнем регистре, без http:// и пути")
++            if base and (d == base or d.endswith("." + base)):
++                sys.exit(f"projects.json: домен «{d}» проекта {p['slug']} лежит внутри {base}: так проект занял бы адрес платформы. "
++                         "Для адреса на платформе domains не нужен, а свой домен должен быть другим")
++            if d in used:
++                sys.exit(f"projects.json: домен «{d}» указан у двух проектов: {used[d]} и {p['slug']}")
++            used[d] = p["slug"]
+     for p in cfg["projects"]:
+         if p.get("alias_of"):
+             t = next((x for x in cfg["projects"] if x["slug"] == p["alias_of"]), None)
+@@ -67,6 +87,8 @@
+ 
+ 
+ def url_of(cfg: dict, p: dict) -> str:
++    if p.get("domains"):       # own domain: the first one is canonical
++        return f"https://{p['domains'][0]}"
+     return f"https://{p['slug']}.{cfg['base_domain']}"
+ 
+ 
+@@ -85,6 +107,16 @@
+     for p in cfg["projects"]:
+         t = target_of(cfg, p) if p.get("alias_of") else p
+         if p.get("enabled", True) and t.get("enabled", True) and not p.get("soon"):
++            if p.get("domains"):
++                main, *others = p["domains"]
++                lines += [f"{main} {{",
++                          "\tencode gzip",
++                          '\theader Strict-Transport-Security "max-age=31536000"',
++                          f"\treverse_proxy {t['slug']}:{t['port']}",
++                          "}", ""]
++                for d in others:
++                    lines += [f"{d} {{", f"\tredir https://{main}{{uri}} permanent", "}", ""]
++                continue
+             lines += [f"{p['slug']}.{cfg['base_domain']} {{",
+                       "\tencode gzip",
+                       f"\treverse_proxy {t['slug']}:{t['port']}",
+@@ -100,7 +132,7 @@
+                       "icon": p.get("icon", p["name"][:1]), "soon": bool(p.get("soon")),
+                       "url": "" if p.get("soon") else url_of(cfg, p),
+                       "health": url_of(cfg, p) + p["health"] if p.get("health") and not p.get("soon") else ""}
+-                     for p in cfg["projects"] if p.get("enabled", True)],
++                     for p in cfg["projects"] if p.get("enabled", True) and p.get("portal", True)],
+     }
+ 
+ 

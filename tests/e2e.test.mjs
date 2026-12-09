@@ -667,3 +667,26 @@ test('адрес сайта из админки: валидация и прим�
   assert.equal((await api('PUT', '/api/admin/settings', { public_url: '' })).status, 200);
   assert.match((await api('GET', '/robots.txt')).data, /Sitemap: https:\/\/otalor\.test\/sitemap\.xml/); // вернулось к PUBLIC_URL
 });
+
+/* ---------------- платформа: /healthz и бэкап ---------------- */
+test('/healthz отвечает без входа и не раскрывает данных', async () => {
+  const r = await api('GET', '/healthz', undefined, { Cookie: '' });
+  assert.equal(r.status, 200); assert.equal(r.data, 'ok');
+  assert.match(r.headers.get('cache-control'), /no-store/);
+});
+
+test('server/backup.js: консистентный снимок базы, права 600, ротация по KEEP', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { DatabaseSync } = await import('node:sqlite');
+  const dir = path.join(tmp, 'bk');
+  const run = () => spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/backup.js', dir], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, KEEP: '2' }, encoding: 'utf8' });
+  for (let i = 0; i < 3; i++) { const r = run(); assert.equal(r.status, 0, r.stderr); await new Promise((x) => setTimeout(x, 5)); }
+  const files = fs.readdirSync(dir).filter((n) => n.endsWith('.db'));
+  assert.equal(files.length, 2); // третья копия вытеснила первую
+  const f = path.join(dir, files.sort().at(-1));
+  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  const copy = new DatabaseSync(f, { readOnly: true });
+  assert.equal(copy.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
+  assert.ok(copy.prepare('SELECT COUNT(*) c FROM users').get().c >= 1);
+  copy.close();
+});

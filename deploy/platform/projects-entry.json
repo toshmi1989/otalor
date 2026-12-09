@@ -1,0 +1,15 @@
+{
+  "slug": "otalor",
+  "name": "OTA LOR CLINIC",
+  "description": "Сайт ЛОР-клиники",
+  "icon": "O",
+  "repo": "git@github-otalor:toshmi1989/otalor.git",
+  "branch": "main",
+  "service": "app",
+  "port": 8000,
+  "health": "/healthz",
+  "env_template": "deploy/platform/env.example",
+  "required_env": ["ADMIN_PASSWORD", "PUBLIC_URL"],
+  "domains": ["otalor.uz", "www.otalor.uz"],
+  "portal": false
+}
