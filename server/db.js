@@ -130,7 +130,11 @@ ensureColumn('appointments', 'pt_token', 'TEXT');                       // се�
 ensureColumn('appointments', 'pt_chat_id', 'INTEGER');                  // чат пациента в Telegram (напоминания)
 ensureColumn('appointments', 'pt_ack', 'INTEGER NOT NULL DEFAULT 0');   // пациент нажал «Приду»
 ensureColumn('appointments', 'rem_day', 'INTEGER NOT NULL DEFAULT 0');  // напоминание «за сутки» отправлено
+ensureColumn('appointments', 'pt_mute', 'INTEGER NOT NULL DEFAULT 0');  // пациент отключил напоминания (/stop), чат с клиникой работает
 ensureColumn('appointments', 'rem_soon', 'INTEGER NOT NULL DEFAULT 0'); // напоминание «за пару часов» отправлено
+ensureColumn('threads', 'tg_chat_id', 'INTEGER');                      // обращение пришло из Telegram-бота
+ensureColumn('threads', 'lang', "TEXT NOT NULL DEFAULT 'ru'");
+db.exec('CREATE INDEX IF NOT EXISTS idx_threads_tg ON threads(tg_chat_id) WHERE tg_chat_id IS NOT NULL');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_appt_pt_token ON appointments(pt_token) WHERE pt_token IS NOT NULL');
 db.exec('CREATE INDEX IF NOT EXISTS idx_appt_pt_chat ON appointments(pt_chat_id) WHERE pt_chat_id IS NOT NULL');
 

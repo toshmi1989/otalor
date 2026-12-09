@@ -150,7 +150,7 @@ export async function messagesView(el, app) {
       h('div', { class: 'toolbar', style: { padding: '12px 14px', margin: 0, borderBottom: '1px solid var(--line)' } },
         h('div', { class: 'chips' }, [['open', 'Открытые'], ['closed', 'Закрытые']].map(([k, l]) => h('button', { class: `chip ${filter === k ? 'on' : ''}`, type: 'button', onclick: () => { filter = k; loadList(); } }, l)))),
       ...(ts.length ? ts.map((t) => h('button', { class: `th ${t.unread_staff ? 'unread' : ''} ${t.status === 'closed' ? 'closed' : ''} ${current === t.id ? 'on' : ''}`, type: 'button', onclick: () => openThread(t.id) },
-        h('div', { class: 't1' }, h('span', {}, t.name), h('small', {}, ago(t.last_at))),
+        h('div', { class: 't1' }, h('span', {}, t.name, t.via_tg ? h('span', { title: 'Из Telegram-бота', style: { marginLeft: '6px' } }, '✈️') : null), h('small', {}, ago(t.last_at))),
         h('div', { class: 't2' }, `${t.last_sender === 'staff' ? 'Вы: ' : ''}${t.last_body || ''}`))) : [empty('chat', filter === 'open' ? 'Новых обращений нет' : 'Закрытых обращений нет')]));
   }
   async function openThread(id, keepScroll = false) {
@@ -165,7 +165,7 @@ export async function messagesView(el, app) {
     ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
     conv.replaceChildren(
       h('div', { class: 'conv-head' }, h('button', { class: 'icon-btn back-btn', type: 'button', 'aria-label': 'Назад', onclick: () => layout.classList.remove('in-conv') }, ic('back')),
-        h('div', {}, h('b', {}, thread.name), h('div', { class: 'hint' }, thread.phone ? h('a', { href: `tel:${thread.phone}` }, prettyPhone(thread.phone)) : 'телефон не указан', ` · с ${fmtDT(thread.created_at)}`)), h('div', { class: 'sp' }),
+        h('div', {}, h('b', {}, thread.name), h('div', { class: 'hint' }, thread.phone ? h('a', { href: `tel:${thread.phone}` }, prettyPhone(thread.phone)) : 'телефон не указан', ` · с ${fmtDT(thread.created_at)}`, thread.via_tg ? ' · ✈️ Telegram: ответ придёт пациенту в бот' : '')), h('div', { class: 'sp' }),
         thread.phone ? h('a', { class: 'btn sm', href: `#/appointments?q=${encodeURIComponent(thread.phone)}` }, ic('cal'), 'Записи') : null,
         h('button', { class: 'btn sm', type: 'button', onclick: async () => { await api(`/api/admin/threads/${id}`, { method: 'PATCH', body: { status: thread.status === 'open' ? 'closed' : 'open' } }); toast(thread.status === 'open' ? 'Обращение закрыто' : 'Обращение открыто'); current = null; conv.replaceChildren(empty('chat', 'Выберите обращение слева')); layout.classList.remove('in-conv'); loadList(); } }, thread.status === 'open' ? 'Закрыть' : 'Открыть снова'),
         state.user.role === 'admin' ? h('button', { class: 'icon-btn', type: 'button', title: 'Удалить', 'aria-label': 'Удалить', onclick: async () => { if (await confirmBox(`Удалить переписку с ${thread.name}?`)) { await api(`/api/admin/threads/${id}`, { method: 'DELETE' }); current = null; conv.replaceChildren(empty('chat', 'Выберите обращение слева')); layout.classList.remove('in-conv'); loadList(); } } }, ic('trash')) : null),

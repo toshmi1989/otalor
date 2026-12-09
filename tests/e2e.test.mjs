@@ -465,11 +465,20 @@ test('пациент: узбекский язык, /my, /stop, неизвест�
   assert.ok(m.reply_markup.inline_keyboard.flat().some((b) => /Kelaman/.test(b.text)));
   n = fake.sent.length; fake.text(5001, '/my');
   await fake.waitFor(() => since(n, 5001, /otalor qabuliga yozilish/));
-  n = fake.sent.length; fake.text(5001, 'привет');
-  await fake.waitFor(() => since(n, 5001, /eslatma botiman/));
+  n = fake.sent.length; fake.text(5001, '/help');
+  await fake.waitFor(() => since(n, 5001, /klinikasi botiman/));
   n = fake.sent.length; fake.text(5001, '/stop');
   await fake.waitFor(() => since(n, 5001, /eslatmalar o‘chirildi/));
-  assert.equal(S.getAppointment(a.id).pt_chat_id, null);
+  assert.equal(S.getAppointment(a.id).pt_mute, 1); assert.equal(S.getAppointment(a.id).pt_chat_id, 5001);
+  // заглушённому пациенту не шлём ни напоминаний, ни уведомлений об изменениях
+  n = fake.sent.length; S.setSetting('pt_day_h', '100'); await bot._tick(); S.setSetting('pt_day_h', '24');
+  S.updateAppointment(a.id, { status: 'confirmed' }, 'Регистратура'); await new Promise((r) => setTimeout(r, 250));
+  assert.ok(!since(n, 5001, /напоминаем|Скоро|подтвердила/i));
+  n = fake.sent.length; fake.text(5001, '/on'); await fake.waitFor(() => since(n, 5001, /yoqildi/));
+  assert.equal(S.getAppointment(a.id).pt_mute, 0);
+  fake.text(5001, '/stop'); await fake.waitFor(() => S.getAppointment(a.id).pt_mute === 1);
+  n = fake.sent.length; fake.text(5001, 'Savolim bor');
+  await fake.waitFor(() => since(n, 5001, /Klinikaga yubordik/)); // /stop отключает напоминания, но не чат
   // чат без записей получает дружелюбную справку на двух языках, а не «служебный бот»
   n = fake.sent.length; fake.text(5999, 'здравствуйте');
   const h = await fake.waitFor(() => since(n, 5999, /./));
@@ -498,4 +507,83 @@ test('настройки напоминаний: валидация, мигра�
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout.trim().split('\n').pop());
   assert.deepEqual({ name: out.name, rem_day: out.rem_day, pt_ack: out.pt_ack, pt_chat_id: out.pt_chat_id, link: out.link }, { name: 'Старая', rem_day: 0, pt_ack: 0, pt_chat_id: null, link: null });
+});
+
+/* ---------------- чат пациента с клиникой в боте ---------------- */
+const threadOf = (chat) => q.get('SELECT * FROM threads WHERE tg_chat_id=? ORDER BY id DESC LIMIT 1', chat);
+const msgsOf = (id) => q.all('SELECT sender, body FROM messages WHERE thread_id=? ORDER BY id', id);
+
+test('чат в боте: сообщение → обращение у персонала → ответ из Telegram и из админки возвращается пациенту', async () => {
+  const a = mkAppt(6 * 60, { name: 'Гулнора', phone: '+998901000111' }); await link(6001, a);
+  let n = fake.sent.length;
+  fake.text(6001, 'Здравствуйте! Ребёнку 4 года, болит ухо. Можно прийти без записи?');
+  const ack = await fake.waitFor(() => since(n, 6001, /Передали в клинику/));
+  assert.match(ack.text, /103/, 'в подтверждении есть предупреждение, что это не экстренная связь');
+  const notice = await fake.waitFor(() => since(n, ADMIN_CHAT, /Гулнора.*Telegram/s));
+  assert.match(notice.text, /болит ухо/); assert.match(notice.text, /ответ уйдёт пациенту в Telegram/);
+  const th = threadOf(6001);
+  assert.equal(th.name, 'Гулнора'); assert.equal(th.phone, '+998901000111'); assert.equal(th.unread_staff, 1);
+  // вторая реплика подряд — без второго «передали»
+  n = fake.sent.length; fake.text(6001, 'Температуры нет.');
+  await fake.waitFor(() => msgsOf(th.id).length === 2);
+  await new Promise((r) => setTimeout(r, 200));
+  assert.ok(!since(n, 6001, /Передали/));
+  // ответ регистратуры из Telegram (reply на уведомление)
+  n = fake.sent.length;
+  fake.text(ADMIN_CHAT, 'Приходите сегодня до 17:00, примем без записи.', { reply_to_message: { message_id: notice.message_id } });
+  const reply = await fake.waitFor(() => since(n, 6001, /Клиника otalor/));
+  assert.match(reply.text, /без записи/);
+  // ответ из веб-админки доходит туда же
+  n = fake.sent.length;
+  assert.equal((await api('POST', `/api/admin/threads/${th.id}/messages`, { body: 'И возьмите полис, если есть.' })).status, 201);
+  await fake.waitFor(() => since(n, 6001, /возьмите полис/));
+  // пациент отвечает после ответа — это новая серия: снова подтверждение
+  fake.text(ADMIN_CHAT, '/stop'); // выйти из режима диалога у персонала
+  n = fake.sent.length; fake.text(6001, 'Спасибо, едем!');
+  await fake.waitFor(() => since(n, 6001, /Передали в клинику/));
+  // закрытое обращение открывается заново
+  await api('PATCH', `/api/admin/threads/${th.id}`, { status: 'closed' });
+  fake.text(6001, 'Забыл спросить: нужно ли натощак?');
+  await fake.waitFor(() => threadOf(6001).status === 'open' && msgsOf(th.id).length === 6);
+  // админ-API: пометка источника есть, секретов нет
+  const list = (await api('GET', '/api/admin/threads?status=open')).data.find((t) => t.id === th.id);
+  assert.equal(list.via_tg, true);
+  assert.ok(!('token' in list) && !('tg_chat_id' in list), 'токен и chat_id не уходят в админ-API');
+  const one = (await api('GET', `/api/admin/threads/${th.id}`)).data.thread;
+  assert.ok(!('token' in one) && !('tg_chat_id' in one));
+});
+
+test('чат в боте: посторонние не пишут; фото, длинный текст и флуд ограничены', async () => {
+  const before = q.get('SELECT COUNT(*) c FROM threads').c;
+  let n = fake.sent.length; fake.text(6100, 'Эй, клиника, вы тут?');
+  await fake.waitFor(() => since(n, 6100, /напоминалка/));
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(q.get('SELECT COUNT(*) c FROM threads').c, before, 'чужой чат обращений не создаёт');
+  assert.ok(!since(n, ADMIN_CHAT, /Эй, клиника/));
+
+  const a = mkAppt(7 * 60, { name: 'Рустам', phone: '+998901000222' }); await link(6101, a);
+  n = fake.sent.length; fake.photo(6101);
+  await fake.waitFor(() => since(n, 6101, /только текстовые/));
+  n = fake.sent.length; fake.text(6101, 'я'.repeat(2001));
+  await fake.waitFor(() => since(n, 6101, /слишком длинное/));
+  assert.equal(threadOf(6101), undefined, 'ничего из этого не попало персоналу');
+  // флуд: 30 сообщений в час можно, 31-е — нет
+  for (let i = 1; i <= 31; i++) fake.text(6101, `сообщение ${i}`);
+  await fake.waitFor(() => since(n, 6101, /Слишком много сообщений/), 8000);
+  assert.equal(msgsOf(threadOf(6101).id).length, 30);
+});
+
+test('чат в боте: узбекский язык и недоставленный ответ (пациент заблокировал бота)', async () => {
+  const a = mkAppt(9 * 60, { name: 'Sardor', phone: '+998901000333', lang: 'uz' }); await link(6201, a);
+  let n = fake.sent.length; fake.text(6201, 'Assalomu alaykum, narxlar qanday?');
+  await fake.waitFor(() => since(n, 6201, /Klinikaga yubordik/));
+  const th = threadOf(6201); assert.equal(th.lang, 'uz');
+  n = fake.sent.length; S.addMessage(th.id, 'staff', 'Salom! Narxlar saytda.', q.get(`SELECT id FROM users WHERE login='admin'`).id, 'Тест');
+  await fake.waitFor(() => since(n, 6201, /otalor klinikasi/));
+  // заблокировал бота → персонал предупреждён, что ответ не дошёл
+  fake.blocked.add(6201); n = fake.sent.length;
+  S.addMessage(th.id, 'staff', 'Вы тут?', null, 'Тест');
+  const warn = await fake.waitFor(() => since(n, ADMIN_CHAT, /не доставлен в Telegram/));
+  assert.match(warn.text, /Sardor/); assert.match(warn.text, /\+998 90 100-03-33/);
+  fake.blocked.delete(6201);
 });

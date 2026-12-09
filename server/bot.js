@@ -3,7 +3,7 @@
 import { q } from './db.js';
 import { saveImage } from './files.js';
 import {
-  bus, getSettings, setSetting, getAppointment, updateAppointment, dayAppointments, slotsFor, addMessage, getThread, threadMessages,
+  addTelegramMessage, bus, getSettings, setSetting, getAppointment, updateAppointment, dayAppointments, slotsFor, addMessage, getThread, threadMessages,
   setThreadStatus, listThreads, createNews, dashboardStats, logActivity,
 } from './services.js';
 import { notifyPrefs } from './auth.js';
@@ -68,7 +68,7 @@ function apptCard(a) {
     a.staff_name_ru ? `👨‍⚕️ ${esc(a.staff_name_ru)}` : '👨‍⚕️ <i>врач не выбран</i>',
     a.comment ? `💬 ${esc(a.comment)}` : '',
     a.note ? `📝 <i>${esc(a.note)}</i>` : '',
-    a.pt_ack ? '📲 <i>пациент подтвердил, что придёт</i>' : a.pt_chat_id ? '📲 <i>напоминания в Telegram подключены</i>' : '',
+    a.pt_ack ? '📲 <i>пациент подтвердил, что придёт</i>' : a.pt_chat_id ? (a.pt_mute ? '📲 <i>Telegram подключён, напоминания отключены пациентом</i>' : '📲 <i>напоминания в Telegram подключены</i>') : '',
     a.source !== 'site' ? `↳ источник: ${esc(a.source)}` : '',
   ].filter(Boolean).join('\n');
 }
@@ -447,11 +447,25 @@ bus.on('message:new', async (thread, msg, fromPatient) => {
   if (!running || !fromPatient) return;
   for (const u of linkedUsers()) {
     if (!isManager(u) || !wants(u, 'msg')) continue;
-    const sent = await send(u.tg_chat_id, `💬 <b>${esc(thread.name)}</b>${thread.phone ? ` · ${esc(prettyPhone(thread.phone))}` : ''}\n\n${esc(msg.body)}\n\n<i>Ответьте (reply) на это сообщение — ответ уйдёт пациенту на сайт.</i>`, {
+    const sent = await send(u.tg_chat_id, `💬 <b>${esc(thread.name)}</b>${thread.phone ? ` · ${esc(prettyPhone(thread.phone))}` : ''}${thread.tg_chat_id ? ' · ✈️ Telegram' : ''}\n\n${esc(msg.body)}\n\n<i>Ответьте (reply) на это сообщение — ответ уйдёт пациенту ${thread.tg_chat_id ? 'в Telegram' : 'на сайт'}.</i>`, {
       reply_markup: kb([[btn('✍️ Ответить', `t:rep:${thread.id}`), btn('✔️ Закрыть', `t:close:${thread.id}`)]]),
     });
     if (sent) q.run('INSERT OR REPLACE INTO tg_msgmap(chat_id,message_id,thread_id) VALUES(?,?,?)', u.tg_chat_id, sent.message_id, thread.id);
   }
+});
+
+/** Ответ персонала (из бота или админки) уходит пациенту в Telegram, если обращение пришло оттуда. */
+bus.on('message:new', async (thread, msg, fromPatient) => {
+  try {
+    if (!running || fromPatient || !thread?.tg_chat_id) return;
+    const who = q.get('SELECT u.name FROM messages m LEFT JOIN users u ON u.id=m.user_id WHERE m.id=?', msg.id)?.name;
+    const L = TXT[thread.lang === 'uz' ? 'uz' : 'ru'];
+    const ok = await send(thread.tg_chat_id, `${L.fromClinic(who ? esc(who.split(' ')[0]) : '')}\n\n${esc(msg.body)}`);
+    if (!ok) { // чаще всего пациент заблокировал бота — персонал должен узнать, а не думать, что ответ дошёл
+      const phone = thread.phone ? ` Позвоните: ${esc(prettyPhone(thread.phone))}.` : '';
+      for (const u of linkedUsers().filter((x) => isManager(x))) await send(u.tg_chat_id, `⚠️ Ответ пациенту <b>${esc(thread.name)}</b> не доставлен в Telegram (возможно, заблокировал бота).${phone}`);
+    }
+  } catch (e) { console.error('[bot] deliver to patient failed:', e); }
 });
 
 /* ---------- планировщик: утренняя сводка, напоминания, пинги ---------- */
@@ -547,8 +561,17 @@ const TXT = {
     cxDone: 'Запись отменена. Спасибо, что предупредили! Записаться снова — на сайте или по телефону', mvSent: 'Передали администратору — он свяжется с вами. Можно и самим позвонить:',
     inactive: 'Эта запись уже неактуальна.', badLink: '⛔ Ссылка недействительна. Откройте её заново со страницы записи на сайте.', busy: '⛔ Эта запись уже подключена к другому аккаунту Telegram. Если это ошибка — позвоните в клинику:',
     over: 'Эта запись уже прошла или отменена.', none: 'Активных записей, связанных с этим чатом, нет.', mine: '<b>Ваши записи:</b>',
-    stop: 'Готово, напоминания отключены. Включить снова можно по ссылке на странице записи.',
-    help: (ph) => `Я бот-напоминалка клиники <b>otalor</b>.\n\n/my — ваши записи\n/stop — отключить напоминания\n\nВопросы — звоните ${ph} или пишите в чат на сайте.`,
+    stop: 'Готово, напоминания отключены. Чат с клиникой работает по-прежнему. Включить напоминания снова: /on',
+    on: 'Напоминания включены 🔔',
+    help: (ph) => `Я бот клиники <b>otalor</b>: напоминаю о приёме и передаю ваши сообщения в клинику.\n\n✍️ Просто напишите вопрос — ответим здесь.\n/my — ваши записи\n/stop — отключить напоминания (/on — включить)\n\nСрочно — звоните ${ph}.`,
+    helpAnon: (ph) => `Я бот-напоминалка клиники <b>otalor</b>. Чтобы получать напоминания и писать в клинику отсюда, запишитесь на сайте и нажмите «Напомнить мне в Telegram».\n\nВопросы — звоните ${ph}.`,
+    ackOpen: '✉️ <b>Передали в клинику.</b> Ответим прямо здесь — обычно в течение нескольких минут.',
+    ackClosed: (a, b) => `✉️ <b>Передали в клинику.</b> Сейчас нерабочее время (${a}–${b}) — ответим здесь, как только откроемся.`,
+    urgent: '🚑 Это не экстренная связь. При затруднении дыхания или сильном кровотечении звоните 103.',
+    textOnly: 'Пока принимаю только текстовые сообщения. Фото и документы можно показать врачу на приёме.',
+    tooLong: 'Сообщение слишком длинное — до 2000 знаков. Разбейте на части, пожалуйста.',
+    limit: (ph) => `Слишком много сообщений за час. Если срочно — позвоните: ${ph}.`,
+    fromClinic: (name) => `💬 <b>Клиника otalor${name ? ` · ${name}` : ''}</b>`,
     ptCx: '❌ <b>Пациент отменил запись</b>', ptMv: '🕒 <b>Пациент просит перенести запись</b> — свяжитесь с ним', ptOk: '📲 <b>Пациент подтвердил приход</b>',
   },
   uz: {
@@ -560,8 +583,17 @@ const TXT = {
     cxDone: 'Yozilish bekor qilindi. Ogohlantirganingiz uchun rahmat! Qayta yozilish — saytda yoki telefon orqali', mvSent: 'Administratorga yubordik — siz bilan bog‘lanadi. O‘zingiz ham qo‘ng‘iroq qilishingiz mumkin:',
     inactive: 'Bu yozilish endi dolzarb emas.', badLink: '⛔ Havola yaroqsiz. Uni sayt sahifasidan qayta oching.', busy: '⛔ Bu yozilish boshqa Telegram akkauntiga ulangan. Xato bo‘lsa, klinikaga qo‘ng‘iroq qiling:',
     over: 'Bu yozilish o‘tib ketgan yoki bekor qilingan.', none: 'Bu chatga ulangan faol yozilishlar yo‘q.', mine: '<b>Yozilishlaringiz:</b>',
-    stop: 'Tayyor, eslatmalar o‘chirildi. Yana yoqish uchun yozilish sahifasidagi havoladan foydalaning.',
-    help: (ph) => `Men <b>otalor</b> klinikasining eslatma botiman.\n\n/my — yozilishlaringiz\n/stop — eslatmalarni o‘chirish\n\nSavollar uchun ${ph} raqamiga qo‘ng‘iroq qiling yoki saytdagi chatga yozing.`,
+    stop: 'Tayyor, eslatmalar o‘chirildi. Klinika bilan chat avvalgidek ishlaydi. Qayta yoqish: /on',
+    on: 'Eslatmalar yoqildi 🔔',
+    help: (ph) => `Men <b>otalor</b> klinikasi botiman: qabul haqida eslataman va xabarlaringizni klinikaga yetkazaman.\n\n✍️ Savolingizni shunchaki yozing — shu yerda javob beramiz.\n/my — yozilishlaringiz\n/stop — eslatmalarni o‘chirish (/on — yoqish)\n\nShoshilinch bo‘lsa — ${ph} ga qo‘ng‘iroq qiling.`,
+    helpAnon: (ph) => `Men <b>otalor</b> klinikasining eslatma botiman. Eslatmalar olish va bu yerdan klinikaga yozish uchun saytda yoziling va «Telegramda eslatib tursin» tugmasini bosing.\n\nSavollar uchun ${ph} raqamiga qo‘ng‘iroq qiling.`,
+    ackOpen: '✉️ <b>Klinikaga yubordik.</b> Javobni shu yerning o‘zida beramiz — odatda bir necha daqiqada.',
+    ackClosed: (a, b) => `✉️ <b>Klinikaga yubordik.</b> Hozir ish vaqti emas (${a}–${b}) — ochilishimiz bilan shu yerda javob beramiz.`,
+    urgent: '🚑 Bu shoshilinch aloqa emas. Nafas olish qiyinlashsa yoki qattiq qon ketsa, 103 ga qo‘ng‘iroq qiling.',
+    textOnly: 'Hozircha faqat matnli xabarlarni qabul qilaman. Rasm va hujjatlarni qabulda shifokorga ko‘rsatishingiz mumkin.',
+    tooLong: 'Xabar juda uzun — 2000 belgigacha. Iltimos, qismlarga bo‘lib yuboring.',
+    limit: (ph) => `Bir soatda juda ko‘p xabar. Shoshilinch bo‘lsa, qo‘ng‘iroq qiling: ${ph}.`,
+    fromClinic: (name) => `💬 <b>otalor klinikasi${name ? ` · ${name}` : ''}</b>`,
   },
 };
 const langOf = (a) => (a.lang === 'uz' ? 'uz' : 'ru');
@@ -588,7 +620,7 @@ async function linkPatient(chatId, token) {
   const L = TXT[langOf(a)], phone = getSettings().phone;
   if (a.pt_chat_id && a.pt_chat_id !== chatId) return send(chatId, `${L.busy} ${esc(phone)}`);
   if (!isActive(a)) return send(chatId, L.over);
-  q.run('UPDATE appointments SET pt_chat_id=? WHERE id=?', chatId, a.id);
+  q.run('UPDATE appointments SET pt_chat_id=?, pt_mute=0 WHERE id=?', chatId, a.id);
   clearState(chatId);
   const dayMin = (+getSettings().pt_day_h || 24) * 60;
   if (absMin(a.date, a.time) - nowAbs() <= dayMin) q.run('UPDATE appointments SET rem_day=1 WHERE id=?', a.id); // запись близко — эта карточка и есть первое напоминание
@@ -597,26 +629,42 @@ async function linkPatient(chatId, token) {
   return send(chatId, `${L.linked}\n\n${ptCard(fresh)}\n\n${L.linkedTail}`, { reply_markup: ptButtons(fresh) });
 }
 
-async function handlePatientText(chatId, text) {
+const isOpenNow = (s, now = clinicNow()) => String(s.work_days).split(',').map(Number).includes(now.dow) && minutes(now.time) >= minutes(s.work_start) && minutes(now.time) < minutes(s.work_end);
+
+/** Чат пациента с клиникой прямо в Telegram. Писать могут только чаты, подключённые по секретной ссылке записи (или уже имеющие обращение):
+ *  иначе любой посторонний мог бы засыпать регистратуру сообщениями. */
+async function handlePatientText(chatId, text, msg = {}) {
   const mine = q.all('SELECT id FROM appointments WHERE pt_chat_id=? ORDER BY date DESC, time DESC', chatId).map((r) => getAppointment(r.id));
-  const phone = esc(getSettings().phone);
-  if (!mine.length) {
+  const thread = q.get('SELECT * FROM threads WHERE tg_chat_id=? ORDER BY id DESC LIMIT 1', chatId);
+  const s = getSettings(), phone = esc(s.phone);
+  if (!mine.length && !thread) {
     const t = Date.now(); // чужим чатам отвечаем не чаще раза в 3 секунды
     if (t - (lastSeen.get(chatId) || 0) < 3000) return;
     lastSeen.set(chatId, t);
-    return send(chatId, `${BOTH('help', phone)}\n\n<i>Чтобы получать напоминания, запишитесь на сайте и нажмите «Напоминания в Telegram». / Eslatmalar uchun saytda yoziling va «Telegramda eslatmalar» tugmasini bosing.</i>`);
+    return send(chatId, BOTH('helpAnon', phone));
   }
-  const L = TXT[langOf(mine[0])];
+  const lang = mine[0] ? langOf(mine[0]) : thread.lang === 'uz' ? 'uz' : 'ru';
+  const L = TXT[lang];
   const cmd = text.split(/\s+/)[0].toLowerCase().replace(/@\w+$/, '');
-  if (cmd === '/stop') { q.run('UPDATE appointments SET pt_chat_id=NULL WHERE pt_chat_id=?', chatId); return send(chatId, L.stop); }
-  if (cmd === '/my') {
-    const act = mine.filter(isActive).reverse();
-    if (!act.length) return send(chatId, L.none);
-    await send(chatId, L.mine);
-    for (const a of act) await send(chatId, ptCard(a), { reply_markup: ptButtons(a) });
-    return;
+  if (text.startsWith('/')) {
+    if (cmd === '/stop' || cmd === '/on') { q.run('UPDATE appointments SET pt_mute=? WHERE pt_chat_id=?', cmd === '/stop' ? 1 : 0, chatId); return send(chatId, cmd === '/stop' ? L.stop : L.on); }
+    if (cmd === '/my') {
+      const act = mine.filter(isActive).reverse();
+      if (!act.length) return send(chatId, L.none);
+      await send(chatId, L.mine);
+      for (const a of act) await send(chatId, ptCard(a), { reply_markup: ptButtons(a) });
+      return;
+    }
+    return send(chatId, L.help(phone));
   }
-  return send(chatId, L.help(phone));
+  if (!text) return send(chatId, L.textOnly); // фото, голосовые, стикеры
+  if (text.length > 2000) return send(chatId, L.tooLong);
+  if (!rateLimit(`ptchat:${chatId}`, 30, 3600e3)) return send(chatId, L.limit(phone));
+  const who = mine[0] || { name: thread.name, phone: thread.phone };
+  const { newBurst } = addTelegramMessage(chatId, { name: who.name, phone: who.phone, lang }, text); // уведомление персоналу уходит через шину событий
+  if (!newBurst) return;
+  const open = isOpenNow(s);
+  return send(chatId, `${open ? L.ackOpen : L.ackClosed(esc(s.work_start), esc(s.work_end))}\n\n<i>${L.urgent}</i>`);
 }
 
 const mvAsked = new Map();
@@ -668,7 +716,7 @@ async function patientReminders(now, s) {
   if (s.pt_remind !== '1') return;
   const dayMin = (+s.pt_day_h || 24) * 60, soonMin = Math.min((+s.pt_soon_h || 2) * 60, dayMin - 1), base = absMin(now.date, now.time);
   const horizon = addDays(now.date, Math.ceil(dayMin / 1440) + 1);
-  const rows = q.all(`SELECT id FROM appointments WHERE pt_chat_id IS NOT NULL AND status IN ('new','confirmed') AND date>=? AND date<=? AND (rem_day=0 OR rem_soon=0)`, now.date, horizon);
+  const rows = q.all(`SELECT id FROM appointments WHERE pt_chat_id IS NOT NULL AND pt_mute=0 AND status IN ('new','confirmed') AND date>=? AND date<=? AND (rem_day=0 OR rem_soon=0)`, now.date, horizon);
   for (const { id } of rows) {
     const a = getAppointment(id), d = absMin(a.date, a.time) - base, L = TXT[langOf(a)];
     if (d <= 0) continue;
@@ -682,7 +730,7 @@ async function patientReminders(now, s) {
 /** Пациенту — об изменениях, сделанных персоналом (подтверждение, перенос, смена врача, отмена). */
 bus.on('appointment:update', async (row, prev, actor) => {
   try {
-    if (!running || !row || !prev || !row.pt_chat_id || actor === PT_ACTOR || getSettings().pt_remind !== '1') return;
+    if (!running || !row || !prev || !row.pt_chat_id || row.pt_mute || actor === PT_ACTOR || getSettings().pt_remind !== '1') return;
     const L = TXT[langOf(row)];
     const moved = row.date !== prev.date || row.time !== prev.time || row.staff_id !== prev.staff_id;
     if (row.status === 'cancelled' && prev.status !== 'cancelled') return void (await send(row.pt_chat_id, `${L.cancelled}\n${L.cancelledTail(esc(getSettings().phone))}`));
@@ -709,7 +757,7 @@ async function handleUpdate(up) {
       return send(chatId, `✅ <b>Готово!</b> Telegram подключён к аккаунту <b>${esc(r.user.name)}</b> (${ROLE_RU[r.user.role]}).\n\nМеню ниже. /help — что я умею.`, { reply_markup: menuMarkup(r.user) });
     }
     const u = userByChat(chatId);
-    if (!u) return await handlePatientText(chatId, text);
+    if (!u) return await handlePatientText(chatId, text, msg);
     return await handleText(chatId, u, msg);
   } catch (e) {
     console.error('[bot] update error:', e);

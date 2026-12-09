@@ -4,7 +4,7 @@ import http from 'node:http';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 export class FakeTelegram {
-  constructor(token) { this.token = token; this.queue = []; this.sent = []; this.edits = []; this.answers = []; this.mid = 100; this.uid = 1; this.pollers = []; }
+  constructor(token) { this.token = token; this.queue = []; this.sent = []; this.edits = []; this.answers = []; this.mid = 100; this.uid = 1; this.pollers = []; this.blocked = new Set(); }
   async start() {
     this.server = http.createServer(async (req, res) => {
       const chunks = []; for await (const c of req) chunks.push(c);
@@ -25,7 +25,8 @@ export class FakeTelegram {
           const wake = () => { clearTimeout(t); ok(deliver()); };
           this.pollers.push(wake); return;
         }
-        case 'sendMessage': { const msg = { message_id: ++this.mid, chat: { id: body.chat_id }, text: body.text, reply_markup: body.reply_markup }; this.sent.push({ ...body, message_id: msg.message_id }); return ok(msg); }
+        case 'sendMessage': {
+          if (this.blocked.has(body.chat_id)) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' })); } const msg = { message_id: ++this.mid, chat: { id: body.chat_id }, text: body.text, reply_markup: body.reply_markup }; this.sent.push({ ...body, message_id: msg.message_id }); return ok(msg); }
         case 'editMessageText': this.edits.push(body); return ok(true);
         case 'answerCallbackQuery': this.answers.push(body); return ok(true);
         case 'getFile': return ok({ file_path: 'photos/test.png' });

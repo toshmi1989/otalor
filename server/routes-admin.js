@@ -96,9 +96,10 @@ R.delete('/api/admin/appointments/:id', (req, res, ctx) => {
 });
 
 /* ---------- обращения пациентов ---------- */
+const threadOut = ({ token, tg_chat_id, ...t }) => ({ ...t, via_tg: !!tg_chat_id });
 R.get('/api/admin/threads', (req, res, ctx) => {
   need(ctx, 'admin', 'reception');
-  sendJSON(req, res, 200, listThreads({ status: ctx.query.get('status') || undefined }));
+  sendJSON(req, res, 200, listThreads({ status: ctx.query.get('status') || undefined }).map(threadOut));
 });
 R.get('/api/admin/threads/:id', (req, res, ctx) => {
   need(ctx, 'admin', 'reception');
@@ -106,7 +107,7 @@ R.get('/api/admin/threads/:id', (req, res, ctx) => {
   if (!t) throw new HttpError(404, 'not_found');
   q.run('UPDATE threads SET unread_staff=0 WHERE id=?', t.id);
   bus.emit('thread:update', getThread(t.id));
-  sendJSON(req, res, 200, { thread: { ...t, unread_staff: 0, token: undefined }, messages: threadMessages(t.id) });
+  sendJSON(req, res, 200, { thread: { ...threadOut(t), unread_staff: 0 }, messages: threadMessages(t.id) });
 });
 R.post('/api/admin/threads/:id/messages', async (req, res, ctx) => {
   need(ctx, 'admin', 'reception');

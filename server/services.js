@@ -149,6 +149,22 @@ export function createThread({ name, phone, message }) {
   bus.emit('message:new', thread, { sender: 'patient', body: message, created_at: ts }, true);
   return { thread, token };
 }
+/** Сообщение пациента из Telegram: один чат — одно обращение (закрытое открывается заново). newBurst — это начало новой «серии»
+ *  (последним в обращении было не сообщение пациента), только тогда бот подтверждает приём. */
+export function addTelegramMessage(chatId, info, body) {
+  body = clip(body, 2000);
+  if (!body) throw new HttpError(400, 'bad_message');
+  let t = q.get('SELECT * FROM threads WHERE tg_chat_id=? ORDER BY id DESC LIMIT 1', chatId);
+  if (!t) {
+    const ts = nowISO();
+    const r = q.run('INSERT INTO threads(token,name,phone,status,unread_staff,last_at,created_at,tg_chat_id,lang) VALUES(?,?,?,?,?,?,?,?,?)',
+      randomToken(18), clip(info.name, 80) || 'Пациент', info.phone || '', 'open', 0, ts, ts, chatId, info.lang === 'uz' ? 'uz' : 'ru');
+    t = getThread(r.lastInsertRowid);
+  }
+  const last = q.get('SELECT sender FROM messages WHERE thread_id=? ORDER BY id DESC LIMIT 1', t.id);
+  const msg = addMessage(t.id, 'patient', body);
+  return { thread: getThread(t.id), msg, newBurst: !last || last.sender !== 'patient' };
+}
 export const getThread = (id) => q.get('SELECT * FROM threads WHERE id=?', id);
 export const getThreadByToken = (t) => q.get('SELECT * FROM threads WHERE token=?', String(t || ''));
 export const threadMessages = (id, afterId = 0) => q.all('SELECT id, sender, body, created_at FROM messages WHERE thread_id=? AND id>? ORDER BY id', id, afterId);
