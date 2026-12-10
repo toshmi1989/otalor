@@ -43,6 +43,9 @@ export class FakeTelegram {
   accept(token) { this.tokens.add(token); }
   push(update) { this.queue.push({ update_id: this.uid++, ...update }); const w = this.pollers.shift(); w?.(); }
   text(chatId, text, extra = {}) { this.push({ message: { message_id: ++this.mid, chat: { id: chatId, type: 'private' }, from: { id: chatId, username: `u${chatId}` }, text, ...extra } }); }
+  // сообщение и нажатие кнопки в группе (supergroup) от участника fromId
+  gtext(groupId, fromId, text, extra = {}) { this.push({ message: { message_id: ++this.mid, chat: { id: groupId, type: 'supergroup', title: 'Врачи клиники' }, from: { id: fromId, first_name: `U${fromId}` }, text, ...extra } }); }
+  gclick(groupId, fromId, messageId, data, text = '') { this.push({ callback_query: { id: `gcb${this.uid}`, from: { id: fromId, first_name: `U${fromId}` }, data, message: { message_id: messageId, chat: { id: groupId, type: 'supergroup' }, text } } }); }
   photo(chatId) { this.push({ message: { message_id: ++this.mid, chat: { id: chatId, type: 'private' }, from: { id: chatId }, photo: [{ file_id: 'a', width: 90 }, { file_id: 'b', width: 800 }] } }); }
   click(chatId, messageId, data, text = '') { this.push({ callback_query: { id: `cb${this.uid}`, from: { id: chatId }, data, message: { message_id: messageId, chat: { id: chatId, type: 'private' }, text } } }); }
   async waitFor(pred, ms = 4000) {

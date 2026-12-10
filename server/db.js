@@ -131,6 +131,11 @@ CREATE TABLE IF NOT EXISTS tg_msgmap (
   chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, thread_id INTEGER NOT NULL,
   PRIMARY KEY (chat_id, message_id)
 );
+-- карточки записей в группе врачей: ответ (reply) на такую карточку уходит пациенту
+CREATE TABLE IF NOT EXISTS tg_apptmap (
+  chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, appt_id INTEGER NOT NULL,
+  PRIMARY KEY (chat_id, message_id)
+);
 `);
 
 /* Лёгкие миграции: добавляем колонки в уже существующие базы (CREATE TABLE IF NOT EXISTS их не трогает). */

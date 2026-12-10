@@ -34,6 +34,8 @@ export const DEFAULT_SETTINGS = {
   bot_username: '',
   setup_done: '0',
   public_url: '',
+  staff_group_id: '',    // id группы врачей в Telegram (задаётся командой /setgroup); не редактируется через API настроек
+  staff_group_title: '',
   bot_token: '', // секрет: не входит ни в PUBLIC_, ни в EDITABLE_SETTING_KEYS и никогда не отдаётся через API
 };
 export function getSettings() {
@@ -158,11 +160,8 @@ export function createThread({ name, phone, message }) {
   bus.emit('message:new', thread, { sender: 'patient', body: message, created_at: ts }, true);
   return { thread, token };
 }
-/** Сообщение пациента из Telegram: один чат — одно обращение (закрытое открывается заново). newBurst — это начало новой «серии»
- *  (последним в обращении было не сообщение пациента), только тогда бот подтверждает приём. */
-export function addTelegramMessage(chatId, info, body) {
-  body = clip(body, 2000);
-  if (!body) throw new HttpError(400, 'bad_message');
+/** Обращение пациента из Telegram: один чат — одно обращение. Создаётся при первом сообщении (от пациента или от клиники). */
+export function getOrCreateTgThread(chatId, info = {}) {
   let t = q.get('SELECT * FROM threads WHERE tg_chat_id=? ORDER BY id DESC LIMIT 1', chatId);
   if (!t) {
     const ts = nowISO();
@@ -170,6 +169,12 @@ export function addTelegramMessage(chatId, info, body) {
       randomToken(18), clip(info.name, 80) || 'Пациент', info.phone || '', 'open', 0, ts, ts, chatId, info.lang === 'uz' ? 'uz' : 'ru');
     t = getThread(r.lastInsertRowid);
   }
+  return t;
+}
+export function addTelegramMessage(chatId, info, body) {
+  body = clip(body, 2000);
+  if (!body) throw new HttpError(400, 'bad_message');
+  const t = getOrCreateTgThread(chatId, info);
   const last = q.get('SELECT sender FROM messages WHERE thread_id=? ORDER BY id DESC LIMIT 1', t.id);
   const msg = addMessage(t.id, 'patient', body);
   return { thread: getThread(t.id), msg, newBurst: !last || last.sender !== 'patient' };

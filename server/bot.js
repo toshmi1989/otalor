@@ -3,12 +3,12 @@
 import { q } from './db.js';
 import { saveImage } from './files.js';
 import {
-  addTelegramMessage, bus, getSettings, setSetting, getAppointment, updateAppointment, dayAppointments, slotsFor, addMessage, getThread, threadMessages,
+  addTelegramMessage, getOrCreateTgThread, bus, getSettings, setSetting, getAppointment, updateAppointment, dayAppointments, slotsFor, addMessage, getThread, threadMessages,
   setThreadStatus, listThreads, createNews, dashboardStats, logActivity, publicUrl,
 } from './services.js';
 import { notifyPrefs } from './auth.js';
 import { patientByTg, upsertPatient, setVerifiedPhone, adoptByPhone } from './patients.js';
-import { clinicNow, addDays, esc, minutes, nowISO, prettyPhone, normPhone, dowOf, sha256, randomToken, rateLimit } from './util.js';
+import { clinicNow, addDays, esc, minutes, nowISO, prettyPhone, normPhone, dowOf, sha256, randomToken, rateLimit, clip } from './util.js';
 
 // Токен из админки приоритетнее переменной окружения. Нигде, кроме запросов к Telegram, не выводится.
 const tok = () => getSettings().bot_token || process.env.TELEGRAM_BOT_TOKEN || '';
@@ -16,9 +16,14 @@ const tokSource = () => (getSettings().bot_token ? 'admin' : process.env.TELEGRA
 const API = (process.env.TELEGRAM_API_BASE || 'https://api.telegram.org').replace(/\/$/, '');
 let me = null, running = false, gen = 0, ctl = null, offset = 0, timer = null;
 
+/** Группа врачей: сюда приходят записи и сообщения пациентов. Подключается командой /setgroup администратором. */
+const groupId = () => +getSettings().staff_group_id || 0;
+const clearGroup = () => { setSetting('staff_group_id', ''); setSetting('staff_group_title', ''); };
+
 export const botStatus = () => {
   const t = tok();
-  return { enabled: !!t, running, username: me?.username || getSettings().bot_username || '', source: tokSource(), hint: t ? `…${t.slice(-4)}` : '' };
+  const g = groupId();
+  return { enabled: !!t, running, username: me?.username || getSettings().bot_username || '', source: tokSource(), hint: t ? `…${t.slice(-4)}` : '', group: { connected: !!g, title: g ? getSettings().staff_group_title : '' } };
 };
 
 /* ---------- низкоуровневый API ---------- */
@@ -27,7 +32,7 @@ async function api(method, params = {}, { timeoutMs = 30000, signal, token = tok
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(params), signal: signal ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal]) : AbortSignal.timeout(timeoutMs),
   });
   const data = await res.json().catch(() => ({}));
-  if (!data.ok) { const e = new Error(`${method}: ${data.description || res.status}`); e.code = data.error_code; throw e; }
+  if (!data.ok) { const e = new Error(`${method}: ${data.description || res.status}`); e.code = data.error_code; e.params = data.parameters; throw e; }
   return data.result;
 }
 const chunk = (t, n = 3900) => { const out = []; while (t.length > n) { let i = t.lastIndexOf('\n', n); if (i < n / 2) i = n; out.push(t.slice(0, i)); t = t.slice(i); } out.push(t); return out; };
@@ -39,6 +44,10 @@ async function send(chatId, text, extra = {}) {
       last = await api('sendMessage', { chat_id: chatId, text: parts[i], parse_mode: 'HTML', disable_web_page_preview: true, ...(i === parts.length - 1 ? extra : {}) });
     } catch (e) {
       console.error('[bot] send failed:', e.message);
+      if (chatId === groupId()) { // группа переехала (supergroup), бота убрали или группа удалена
+        if (e.params?.migrate_to_chat_id) setSetting('staff_group_id', String(e.params.migrate_to_chat_id));
+        else if (e.code === 403 || (e.code === 400 && /chat not found/i.test(e.message))) clearGroup();
+      }
       if (e.code === 403) { q.run('UPDATE users SET tg_chat_id=NULL WHERE tg_chat_id=?', chatId); q.run('UPDATE appointments SET pt_chat_id=NULL WHERE pt_chat_id=?', chatId); } // заблокировали бота
       return null;
     }
@@ -151,6 +160,7 @@ const HELP = (u) => [
   '📊 /stats — сводка',
   can(u, 'news') ? '📰 /news — опубликовать новость прямо из Telegram (текст + фото)' : '',
   can(u, 'broadcast') ? '📣 /broadcast текст — объявление всем сотрудникам' : '',
+  u.role === 'admin' ? '👥 Группа врачей: добавьте бота в группу и напишите там /setgroup — записи и сообщения пациентов будут приходить в группу с кнопками' : '',
   '⚙️ /settings — какие уведомления получать',
   '🔌 /unlink — отвязать этот Telegram',
   '',
@@ -384,6 +394,7 @@ async function newsPreview(chatId, data) {
 
 /* ---------- callback-кнопки ---------- */
 async function handleCallback(cb) {
+  if (cb.message?.chat?.id && cb.message.chat.id === groupId()) return handleGroupCallback(cb);
   if (String(cb.data).startsWith('p:')) return handlePatientCb(cb); // кнопки пациента
   const chatId = cb.message?.chat?.id;
   const u = chatId && userByChat(chatId);
@@ -439,6 +450,11 @@ const wants = (u, pref) => notifyPrefs(u)[pref];
 
 bus.on('appointment:new', async (a) => {
   if (!running) return;
+  const head = `🔔 <b>${a.source === 'app' ? 'Новая запись из Telegram' : 'Новая запись с сайта'}</b>`;
+  if (groupId()) { // запись приходит в группу врачей; личные сообщения — только если группа недоступна
+    const sent = await send(groupId(), `${head}\n\n${apptCard(a)}`, { reply_markup: grpApptButtons(a) });
+    if (sent) { q.run('INSERT OR REPLACE INTO tg_apptmap(chat_id,message_id,appt_id) VALUES(?,?,?)', groupId(), sent.message_id, a.id); return; }
+  }
   for (const u of linkedUsers()) {
     if (!wants(u, 'appt')) continue;
     if (u.role === 'doctor' && (!u.staff_id || u.staff_id !== a.staff_id)) continue;
@@ -467,6 +483,12 @@ bus.on('appointment:update', async (row, prev, actor) => {
 });
 bus.on('message:new', async (thread, msg, fromPatient) => {
   if (!running || !fromPatient) return;
+  if (groupId()) {
+    const sent = await send(groupId(), `💬 <b>${esc(thread.name)}</b>${thread.phone ? ` · ${esc(prettyPhone(thread.phone))}` : ''}${thread.tg_chat_id ? ' · ✈️ Telegram' : ' · 🌐 сайт'}\n\n${esc(msg.body)}`, {
+      reply_markup: kb([[btn('✍️ Ответить', `g:rep:${thread.id}`), btn('✔️ Закрыть', `g:close:${thread.id}`)]]),
+    });
+    if (sent) { q.run('INSERT OR REPLACE INTO tg_msgmap(chat_id,message_id,thread_id) VALUES(?,?,?)', groupId(), sent.message_id, thread.id); return; }
+  }
   for (const u of linkedUsers()) {
     if (!isManager(u) || !wants(u, 'msg')) continue;
     const sent = await send(u.tg_chat_id, `💬 <b>${esc(thread.name)}</b>${thread.phone ? ` · ${esc(prettyPhone(thread.phone))}` : ''}${thread.tg_chat_id ? ' · ✈️ Telegram' : ''}\n\n${esc(msg.body)}\n\n<i>Ответьте (reply) на это сообщение — ответ уйдёт пациенту ${thread.tg_chat_id ? 'в Telegram' : 'на сайт'}.</i>`, {
@@ -810,6 +832,10 @@ async function handlePatientCb(cb) {
 
 /** Сообщение персоналу о действии пациента: регистратура и врач этой записи (по их настройкам «новые записи»). */
 async function notifyStaffAbout(a, headline, withButtons) {
+  if (groupId()) {
+    const sent = await send(groupId(), `${headline}\n\n${apptCard(a)}`, withButtons ? { reply_markup: grpApptButtons(a) } : {});
+    if (sent) { q.run('INSERT OR REPLACE INTO tg_apptmap(chat_id,message_id,appt_id) VALUES(?,?,?)', groupId(), sent.message_id, a.id); return; }
+  }
   for (const u of linkedUsers()) {
     if (!wants(u, 'appt')) continue;
     if (u.role === 'doctor' && (!u.staff_id || u.staff_id !== a.staff_id)) continue;
@@ -846,13 +872,123 @@ bus.on('appointment:update', async (row, prev, actor) => {
   } catch (e) { console.error('[bot] patient notify error:', e); }
 });
 
+/* ================= Группа врачей =================
+   Записи и сообщения пациентов приходят в общую группу клиники с inline-кнопками. Группа подключается командой /setgroup,
+   которую в этой группе пишет администратор с подключённым Telegram. Кнопки и ответы принимаются только от сотрудников,
+   подключивших Telegram в админке (по их Telegram-id): остальные участники группы видят карточки, но действовать не могут.
+   Внутри группы нет деления на «свои/чужие» записи врачей: карточки видят все участники, поэтому действовать может любой сотрудник. */
+const grpApptButtons = (a) => {
+  const id = a.id, rows = [];
+  if (a.status === 'new') rows.push([btn('✅ Подтвердить', `g:ok:${id}`), btn('❌ Отклонить', `g:no:${id}`)]);
+  else if (a.status === 'confirmed') rows.push([btn('🏁 Приём состоялся', `g:done:${id}`), btn('🚫 Не пришёл', `g:miss:${id}`)], [btn('❌ Отменить', `g:no:${id}`)]);
+  else rows.push([btn('↩️ Вернуть в «новые»', `g:reset:${id}`)]);
+  rows.push([btn('💬 Написать пациенту', `g:msg:${id}`)]);
+  return kb(rows);
+};
+const GRP_DID = { ok: '✅ Подтвердил(а)', noy: '❌ Отклонил(а)', done: '🏁 Отметил(а): приём состоялся', miss: '🚫 Отметил(а): не пришёл', reset: '↩️ Вернул(а) в «новые»' };
+const GRP_TO = { ok: 'confirmed', noy: 'cancelled', done: 'done', miss: 'noshow', reset: 'new' };
+const grpWarn = (msg) => !rateLimit(`grpwarn:${msg.chat.id}:${msg.from?.id}`, 1, 120e3); // одно предупреждение в 2 минуты на человека
+
+/** Обращение для переписки по записи: только если пациент подключил Telegram (иначе писать ему из бота некуда). */
+function threadForAppointment(a) {
+  return a.pt_chat_id ? getOrCreateTgThread(a.pt_chat_id, { name: a.name, phone: a.phone, lang: a.lang }) : null;
+}
+const NOT_STAFF = 'Сначала подключите свой Telegram: Админка → Сотрудники → «Подключить Telegram». Тогда бот узнает вас в группе.';
+
+async function handleGroupMessage(msg) {
+  const chat = msg.chat, text = (msg.text || '').trim();
+  if (msg.migrate_to_chat_id && chat.id === groupId()) { setSetting('staff_group_id', String(msg.migrate_to_chat_id)); return; }
+  const m = /^\/(\w+)(?:@(\w+))?(?:\s|$)/.exec(text);
+  if (m && (!m[2] || m[2].toLowerCase() === (me?.username || '').toLowerCase())) {
+    const cmd = m[1].toLowerCase(), u = msg.from && userByChat(msg.from.id);
+    if (cmd === 'setgroup' || cmd === 'unsetgroup') {
+      if (!u || u.role !== 'admin') { if (!grpWarn(msg)) await send(chat.id, 'Подключать и отключать группу может только администратор клиники, подключивший Telegram (Админка → Сотрудники → «Подключить Telegram»).'); return; }
+      if (cmd === 'unsetgroup') {
+        if (chat.id !== groupId()) return void (await send(chat.id, 'Эта группа и не была подключена.'));
+        clearGroup(); logActivity(u.name, 'Группа врачей в Telegram отключена');
+        return void (await send(chat.id, '🔌 Группа отключена. Заявки и сообщения снова приходят сотрудникам в личные сообщения.'));
+      }
+      const had = groupId() && groupId() !== chat.id;
+      setSetting('staff_group_id', String(chat.id)); setSetting('staff_group_title', clip(chat.title, 80));
+      logActivity(u.name, `Подключена группа врачей в Telegram: ${clip(chat.title, 80)}`);
+      return void (await send(chat.id, `✅ <b>Группа подключена.</b>${had ? ' Прежняя группа отключена.' : ''}\n\nСюда будут приходить новые записи и сообщения пациентов с кнопками. Нажимать кнопки и отвечать пациентам могут сотрудники, подключившие Telegram в админке (Сотрудники → «Подключить Telegram»); остальные участники только видят карточки.\n\n⚠️ Карточки содержат имена и телефоны пациентов — добавляйте в группу только сотрудников клиники.\n\nОтключить: /unsetgroup`));
+    }
+    return;
+  }
+  if (chat.id !== groupId() || !msg.reply_to_message || !text || text.startsWith('/')) return;
+  // ответ (reply) на карточку пациента или на приглашение «ответьте на это сообщение» → пациенту
+  const rid = msg.reply_to_message.message_id;
+  const tmap = q.get('SELECT thread_id FROM tg_msgmap WHERE chat_id=? AND message_id=?', chat.id, rid);
+  const amap = !tmap && q.get('SELECT appt_id FROM tg_apptmap WHERE chat_id=? AND message_id=?', chat.id, rid);
+  if (!tmap && !amap) return;
+  const u = msg.from && userByChat(msg.from.id);
+  const reply = (t) => send(chat.id, t, { reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } });
+  if (!u) { if (!grpWarn(msg)) await reply(NOT_STAFF); return; }
+  let thread = tmap ? getThread(tmap.thread_id) : threadForAppointment(getAppointment(amap.appt_id));
+  if (!thread) return void (await reply('У этого пациента не подключён Telegram — написать ему отсюда нельзя. Позвоните по номеру из карточки.'));
+  if (text.length > 2000) return void (await reply('Сообщение слишком длинное — до 2000 знаков.'));
+  addMessage(thread.id, 'staff', text, u.id, `${u.name} (Telegram)`);
+  await reply(`✅ Отправлено: <b>${esc(thread.name)}</b> ${thread.tg_chat_id ? '(в Telegram)' : '(на сайт)'}`);
+}
+
+/** Приглашение ответить: force_reply с упоминанием нажавшего (selective), чтобы поле ответа открылось только у него. */
+async function promptReply(cb, thread) {
+  const who = esc(cb.from.first_name || 'коллега');
+  const sent = await send(groupId(), `✍️ <a href="tg://user?id=${cb.from.id}">${who}</a>, ответьте на это сообщение — текст уйдёт пациенту <b>${esc(thread.name)}</b> ${thread.tg_chat_id ? 'в Telegram' : 'на сайт'}.`, {
+    reply_markup: { force_reply: true, selective: true, input_field_placeholder: 'Сообщение пациенту' },
+    reply_parameters: { message_id: cb.message.message_id, allow_sending_without_reply: true },
+  });
+  if (sent) q.run('INSERT OR REPLACE INTO tg_msgmap(chat_id,message_id,thread_id) VALUES(?,?,?)', groupId(), sent.message_id, thread.id);
+}
+
+async function handleGroupCallback(cb) {
+  const g = groupId(), mid = cb.message.message_id;
+  const u = userByChat(cb.from.id);
+  if (!u) return answer(cb.id, NOT_STAFF, true);
+  const [kind, action, arg] = String(cb.data).split(':'), id = +arg, actor = `${u.name} (Telegram)`;
+  if (kind !== 'g' || !id) return answer(cb.id);
+  try {
+    if (action === 'rep' || action === 'close' || action === 'open') {
+      const t = getThread(id);
+      if (!t) return answer(cb.id, 'Обращение не найдено', true);
+      if (action === 'rep') { await answer(cb.id); return promptReply(cb, t); }
+      const close = action === 'close';
+      setThreadStatus(id, close ? 'closed' : 'open', actor);
+      await answer(cb.id, close ? 'Закрыто' : 'Открыто');
+      const base = String(cb.message.text || '').split('\n\n✔️')[0];
+      return edit(g, mid, close ? `${esc(base)}\n\n✔️ <i>Закрыл(а): ${esc(u.name)}</i>` : esc(base), kb([[btn('✍️ Ответить', `g:rep:${id}`), btn(close ? '↩️ Открыть' : '✔️ Закрыть', `g:${close ? 'open' : 'close'}:${id}`)]]));
+    }
+    const a = getAppointment(id);
+    if (!a) return answer(cb.id, 'Запись не найдена', true);
+    if (action === 'msg') {
+      const t = threadForAppointment(a);
+      if (!t) return answer(cb.id, `У пациента не подключён Telegram — написать отсюда нельзя. Телефон: ${prettyPhone(a.phone)}`, true);
+      await answer(cb.id); return promptReply(cb, t);
+    }
+    if (action === 'no') { await answer(cb.id); return edit(g, mid, `${apptCard(a)}\n\n❓ <b>Отклонить запись #${id}?</b> Пациент получит уведомление об отмене.`, kb([[btn('Да, отклонить', `g:noy:${id}`), btn('Нет', `g:non:${id}`)]])); }
+    if (action === 'non') { await answer(cb.id); return edit(g, mid, apptCard(a), grpApptButtons(a)); }
+    const to = GRP_TO[action];
+    if (!to) return answer(cb.id);
+    if (a.status === to) { await answer(cb.id, `Уже: ${ST[to][1]}`); return edit(g, mid, apptCard(a), grpApptButtons(a)); } // коллега успел раньше
+    const row = updateAppointment(id, { status: to }, actor);
+    await answer(cb.id, `${ST[to][0]} ${ST[to][1]}`);
+    return edit(g, mid, `${apptCard(row)}\n\n<i>${GRP_DID[action]}: ${esc(u.name)}</i>`, grpApptButtons(row));
+  } catch (e) {
+    console.error('[bot] group callback error:', e);
+    return answer(cb.id, 'Ошибка: ' + (e.message || 'что-то пошло не так'), true);
+  }
+}
+
 /* ---------- приём обновлений ---------- */
 const lastSeen = new Map();
 async function handleUpdate(up) {
   try {
     if (up.callback_query) return await handleCallback(up.callback_query);
+    const mcm = up.my_chat_member;
+    if (mcm && mcm.chat?.id === groupId() && ['left', 'kicked'].includes(mcm.new_chat_member?.status)) { clearGroup(); console.log('[bot] бота убрали из группы врачей — группа отключена'); return; }
     const msg = up.message;
-    if (!msg || msg.chat?.type !== 'private') return; // группы и каналы игнорируем
+    if (msg && ['group', 'supergroup'].includes(msg.chat?.type)) return await handleGroupMessage(msg);
+    if (!msg || msg.chat?.type !== 'private') return; // каналы игнорируем
     const chatId = msg.chat.id;
     let text = (msg.text || '').trim();
     const startM = /^\/start(?:@\w+)?\s+(\S+)/.exec(text);
@@ -877,7 +1013,7 @@ async function handleUpdate(up) {
 async function pollLoop(g, signal) {
   while (g === gen) {
     try {
-      const updates = await api('getUpdates', { offset, timeout: 25, allowed_updates: ['message', 'callback_query'] }, { timeoutMs: 40000, signal });
+      const updates = await api('getUpdates', { offset, timeout: 25, allowed_updates: ['message', 'callback_query', 'my_chat_member'] }, { timeoutMs: 40000, signal });
       if (g !== gen) break;
       for (const up of updates) { offset = up.update_id + 1; await handleUpdate(up); }
     } catch (e) {
@@ -912,6 +1048,7 @@ export async function refreshBotUi() {
   const base = appBase();
   await api('setMyCommands', { commands: PT_COMMANDS.ru }).catch(() => {});
   await api('setMyCommands', { commands: PT_COMMANDS.uz, language_code: 'uz' }).catch(() => {});
+  await api('setMyCommands', { commands: [{ command: 'setgroup', description: 'Подключить эту группу врачей к боту' }, { command: 'unsetgroup', description: 'Отключить группу' }], scope: { type: 'all_chat_administrators' } }).catch(() => {});
   await api('setChatMenuButton', { menu_button: base ? { type: 'web_app', text: 'Запись/Yozilish', web_app: { url: base } } : { type: 'commands' } }).catch(() => {});
   for (const u of linkedUsers()) await setStaffUi(u.tg_chat_id);
 }

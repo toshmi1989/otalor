@@ -906,3 +906,182 @@ test('Mini App: страница отдаётся с разрешением на
   // скрипт сайта не пускает внешний telegram.org
   assert.match(site.headers.get('content-security-policy'), /script-src 'self';/);
 });
+
+/* ---------------- группа врачей ---------------- */
+const GROUP = -1001234567890, STRANGER = 4242, DOCTOR_TG = 777;
+const gSince = (n, re) => since(n, GROUP, re);
+const btnTexts = (m) => m.reply_markup.inline_keyboard.flat().map((b) => b.text);
+const gcb = (m, text) => m.reply_markup.inline_keyboard.flat().find((b) => b.text.includes(text)).callback_data;
+const lastEdit = (mid, re) => [...fake.edits].reverse().find((e) => e.chat_id === GROUP && e.message_id === mid && re.test(e.text));
+const lastAnswer = () => fake.answers.at(-1);
+
+test('группа врачей: подключает только администратор; чужой @бот и посторонние игнорируются', async () => {
+  q.run(`UPDATE users SET tg_chat_id=? WHERE login='admin'`, ADMIN_CHAT); q.run(`UPDATE users SET tg_chat_id=? WHERE login='doc1'`, DOCTOR_TG);
+  let n = fake.sent.length; fake.gtext(GROUP, STRANGER, '/setgroup');
+  await fake.waitFor(() => gSince(n, /только администратор/));
+  assert.equal(S.getSettings().staff_group_id, '');
+  n = fake.sent.length; fake.gtext(GROUP, DOCTOR_TG, '/setgroup'); // врач — не администратор
+  await fake.waitFor(() => gSince(n, /только администратор/));
+  n = fake.sent.length; fake.gtext(GROUP, ADMIN_CHAT, '/setgroup@someone_else_bot'); await new Promise((r) => setTimeout(r, 250));
+  assert.equal(S.getSettings().staff_group_id, '', 'команда, адресованная другому боту, не наша');
+  n = fake.sent.length; fake.gtext(GROUP, ADMIN_CHAT, '/setgroup@otalor_test_bot');
+  const ok = await fake.waitFor(() => gSince(n, /Группа подключена/));
+  assert.match(ok.text, /имена и телефоны/);
+  assert.equal(S.getSettings().staff_group_id, String(GROUP)); assert.equal(bot.botStatus().group.connected, true);
+  assert.equal((await api('GET', '/api/admin/settings')).data.bot.group.title, 'Врачи клиники');
+});
+
+test('группа врачей: новая запись приходит в группу с кнопками, а не в личку; кнопки — только подключённым сотрудникам', async () => {
+  const n = fake.sent.length;
+  const a = S.createAppointment({ name: 'Групповой Пациент', phone: '+998901000701', date: TOMORROW, time: '20:00', staff_id: 2, service_id: 1 });
+  const card = await fake.waitFor(() => gSince(n, /Новая запись/));
+  assert.match(card.text, /Групповой Пациент/); assert.match(card.text, /998 90 100-07-01/); assert.match(card.text, /20:00/);
+  assert.deepEqual(btnTexts(card), ['✅ Подтвердить', '❌ Отклонить', '💬 Написать пациенту']);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(!since(n, ADMIN_CHAT, /Групповой Пациент/) && !since(n, DOCTOR_TG, /Групповой Пациент/), 'пока группа работает, личных дублей нет');
+  // посторонний участник группы нажимает — отказ, запись не тронута
+  fake.gclick(GROUP, STRANGER, card.message_id, gcb(card, 'Подтвердить'));
+  await fake.waitFor(() => lastAnswer()?.show_alert && /подключите свой Telegram/.test(lastAnswer().text));
+  assert.equal(S.getAppointment(a.id).status, 'new');
+  // подключённый врач подтверждает: статус, подпись в карточке, запись в журнале
+  fake.gclick(GROUP, DOCTOR_TG, card.message_id, gcb(card, 'Подтвердить'));
+  await fake.waitFor(() => S.getAppointment(a.id).status === 'confirmed');
+  const e = await fake.waitFor(() => lastEdit(card.message_id, /Подтвердил\(а\)/));
+  assert.deepEqual(e.reply_markup.inline_keyboard.flat().map((b) => b.text), ['🏁 Приём состоялся', '🚫 Не пришёл', '❌ Отменить', '💬 Написать пациенту']);
+  assert.ok(q.get(`SELECT 1 x FROM activity WHERE text LIKE ? AND actor LIKE '%(Telegram)'`, `%#${a.id}%`));
+  // второй нажимает то же самое позже — «уже сделано», без ошибки
+  fake.gclick(GROUP, ADMIN_CHAT, card.message_id, 'g:ok:' + a.id);
+  await fake.waitFor(() => /Уже/.test(lastAnswer()?.text || ''));
+  // отклонение — в два шага
+  fake.gclick(GROUP, DOCTOR_TG, card.message_id, 'g:no:' + a.id);
+  const ask = await fake.waitFor(() => lastEdit(card.message_id, /Отклонить запись/));
+  assert.equal(S.getAppointment(a.id).status, 'confirmed'); assert.deepEqual(ask.reply_markup.inline_keyboard.flat().map((b) => b.text), ['Да, отклонить', 'Нет']);
+  fake.gclick(GROUP, DOCTOR_TG, card.message_id, 'g:non:' + a.id);
+  await fake.waitFor(() => lastEdit(card.message_id, /Запись #\d+/) && !/Отклонить запись/.test(fake.edits.at(-1).text));
+  fake.gclick(GROUP, DOCTOR_TG, card.message_id, 'g:noy:' + a.id);
+  await fake.waitFor(() => S.getAppointment(a.id).status === 'cancelled');
+  await fake.waitFor(() => lastEdit(card.message_id, /Отклонил\(а\)/));
+});
+
+test('группа врачей: «Написать пациенту» и ответ (reply) уходят пациенту в Telegram; у пациента без Telegram — телефон', async () => {
+  // пациент без Telegram
+  let n = fake.sent.length;
+  S.createAppointment({ name: 'Без Телеграма', phone: '+998901000702', date: TOMORROW, time: '20:30', staff_id: 2 });
+  const c1 = await fake.waitFor(() => gSince(n, /Без Телеграма/));
+  fake.gclick(GROUP, DOCTOR_TG, c1.message_id, gcb(c1, 'Написать'));
+  await fake.waitFor(() => lastAnswer()?.show_alert && /998 90 100-07-02/.test(lastAnswer().text));
+  // пациент с Telegram (запись из кабинета)
+  const PT = 8801;
+  q.run('INSERT INTO patients(tg_id,name,lang,created_at,last_seen) VALUES(?,?,?,?,?)', PT, 'Телеграмов', 'ru', new Date().toISOString(), new Date().toISOString());
+  const pid = q.get('SELECT id FROM patients WHERE tg_id=?', PT).id;
+  n = fake.sent.length;
+  const a = S.createAppointment({ name: 'Телеграмов', phone: '+998901000703', date: TOMORROW, time: '21:00', staff_id: 2, patient: { id: pid, tg_id: PT } }, 'app');
+  const c2 = await fake.waitFor(() => gSince(n, /Новая запись из Telegram/));
+  fake.gclick(GROUP, DOCTOR_TG, c2.message_id, gcb(c2, 'Написать'));
+  const prompt = await fake.waitFor(() => gSince(n, /ответьте на это сообщение/));
+  assert.equal(prompt.reply_markup.force_reply, true); assert.equal(prompt.reply_markup.selective, true);
+  assert.match(prompt.text, new RegExp(`tg://user\\?id=${DOCTOR_TG}`)); assert.match(prompt.text, /Телеграмов/);
+  // посторонний отвечает на приглашение — не доставляется
+  n = fake.sent.length; fake.gtext(GROUP, 4343, 'Вы мне не доктор', { reply_to_message: { message_id: prompt.message_id } });
+  await fake.waitFor(() => gSince(n, /подключите свой Telegram/));
+  assert.ok(!since(n, PT, /не доктор/));
+  // врач отвечает — пациент получает в боте, обращение создано, ответ записан от имени врача
+  n = fake.sent.length; fake.gtext(GROUP, DOCTOR_TG, 'Добрый день! Приём подтверждён, приходите за 10 минут.', { reply_to_message: { message_id: prompt.message_id } });
+  const got = await fake.waitFor(() => since(n, PT, /приходите за 10 минут/));
+  assert.match(got.text, /OTA LOR CLINIC/);
+  await fake.waitFor(() => gSince(n, /Отправлено: <b>Телеграмов<\/b> \(в Telegram\)/));
+  const t = q.get('SELECT * FROM threads WHERE tg_chat_id=?', PT);
+  assert.equal(S.threadMessages(t.id).at(-1).sender, 'staff');
+  // reply прямо на карточку записи тоже работает
+  n = fake.sent.length; fake.gtext(GROUP, DOCTOR_TG, 'Ждём вас!', { reply_to_message: { message_id: c2.message_id } });
+  await fake.waitFor(() => since(n, PT, /Ждём вас/));
+  void a;
+});
+
+test('группа врачей: сообщения пациентов (из бота и с сайта) приходят карточкой с кнопкой «Ответить»', async () => {
+  const PT = 8801;
+  let n = fake.sent.length;
+  fake.text(PT, 'Можно ли прийти с ребёнком?'); // пациент пишет боту (у него есть запись)
+  const card = await fake.waitFor(() => gSince(n, /Можно ли прийти с ребёнком/));
+  assert.match(card.text, /Телеграмов/); assert.match(card.text, /Telegram/);
+  assert.deepEqual(btnTexts(card), ['✍️ Ответить', '✔️ Закрыть']);
+  assert.ok(!since(n, ADMIN_CHAT, /прийти с ребёнком/), 'в личку регистратуре дубль не уходит');
+  fake.gclick(GROUP, DOCTOR_TG, card.message_id, gcb(card, 'Ответить'));
+  const prompt = await fake.waitFor(() => gSince(n, /ответьте на это сообщение/));
+  n = fake.sent.length; fake.gtext(GROUP, DOCTOR_TG, 'Конечно, приходите.', { reply_to_message: { message_id: prompt.message_id } });
+  await fake.waitFor(() => since(n, PT, /Конечно, приходите/));
+  // reply прямо на карточку сообщения
+  n = fake.sent.length; fake.gtext(GROUP, ADMIN_CHAT, 'И возьмите выписку.', { reply_to_message: { message_id: card.message_id } });
+  await fake.waitFor(() => since(n, PT, /возьмите выписку/));
+  // закрытие и повторное открытие
+  fake.gclick(GROUP, DOCTOR_TG, card.message_id, gcb(card, 'Закрыть'), card.text);
+  await fake.waitFor(() => lastEdit(card.message_id, /Закрыл\(а\)/));
+  const th = q.get('SELECT * FROM threads WHERE tg_chat_id=?', PT); assert.equal(th.status, 'closed');
+  // обращение с сайта: ответ уходит на сайт, а не в Telegram
+  n = fake.sent.length;
+  const { thread } = S.createThread({ name: 'Сайтов', phone: '+998901000704', message: 'Работаете ли вы в праздники?' });
+  const sc = await fake.waitFor(() => gSince(n, /Работаете ли вы в праздники/));
+  assert.match(sc.text, /сайт/);
+  fake.gclick(GROUP, DOCTOR_TG, sc.message_id, gcb(sc, 'Ответить'));
+  const sp = await fake.waitFor(() => gSince(n, /на сайт/));
+  fake.gtext(GROUP, DOCTOR_TG, 'Да, круглосуточно.', { reply_to_message: { message_id: sp.message_id } });
+  await fake.waitFor(() => S.threadMessages(thread.id).some((m) => m.sender === 'staff' && /круглосуточно/.test(m.body)));
+  await fake.waitFor(() => gSince(n, /\(на сайт\)/));
+});
+
+test('Mini App: чат с клиникой — закрыт без записи/номера, после — доходит в группу, ответ виден в кабинете', async () => {
+  const CH = 8901;
+  const tk = await appLogin(CH, 'Чатов');
+  const locked = await appApi('GET', '/api/app/chat', undefined, tk);
+  assert.equal(locked.data.locked, true); assert.deepEqual(locked.data.messages, []);
+  assert.equal((await appApi('POST', '/api/app/chat', { body: 'Привет' }, tk)).data.error, 'chat_locked');
+  assert.equal(q.get('SELECT COUNT(*) c FROM threads WHERE tg_chat_id=?', CH).c, 0);
+  q.run('UPDATE patients SET phone=?, phone_verified=1 WHERE tg_id=?', '+998901000801', CH); // номер подтверждён
+  assert.equal((await appApi('GET', '/api/app/chat', undefined, tk)).data.locked, false);
+  assert.equal((await appApi('POST', '/api/app/chat', { body: '' }, tk)).data.error, 'bad_message');
+  assert.equal((await appApi('POST', '/api/app/chat', { body: 'я'.repeat(2001) }, tk)).data.error, 'too_long');
+  assert.equal((await appApi('POST', '/api/app/chat', { body: 'x' }, undefined)).status, 401);
+  const n = fake.sent.length;
+  const sent = await appApi('POST', '/api/app/chat', { body: 'Здравствуйте, когда принимает ЛОР?' }, tk);
+  assert.equal(sent.status, 201); assert.equal(sent.data.sender, 'patient');
+  const card = await fake.waitFor(() => gSince(n, /когда принимает ЛОР/));
+  assert.match(card.text, /Чатов/);
+  // ответ врача из группы виден и в кабинете (и приходит в Telegram)
+  fake.gclick(GROUP, DOCTOR_TG, card.message_id, gcb(card, 'Ответить'));
+  const prompt = await fake.waitFor(() => gSince(n, /ответьте на это сообщение/));
+  fake.gtext(GROUP, DOCTOR_TG, 'Каждый день с 9 до 18.', { reply_to_message: { message_id: prompt.message_id } });
+  await fake.waitFor(() => since(n, CH, /Каждый день с 9 до 18/));
+  const after = sent.data.id;
+  const r = await appApi('GET', `/api/app/chat?after=${after}`, undefined, tk);
+  assert.deepEqual(r.data.messages.map((m) => [m.sender, m.body]), [['staff', 'Каждый день с 9 до 18.']]);
+  assert.equal((await appApi('GET', '/api/app/me', undefined, tk)).data.chat.last_staff, r.data.messages[0].id);
+  // чужой чат недоступен: другой пациент видит только своё
+  const tk2 = await appLogin(8902, 'Другой'); q.run('UPDATE patients SET phone_verified=1 WHERE tg_id=?', 8902);
+  assert.deepEqual((await appApi('GET', '/api/app/chat', undefined, tk2)).data.messages, []);
+});
+
+test('группа врачей: если группа недоступна — возврат к личным сообщениям; бота убрали / группа переехала / /unsetgroup', async () => {
+  fake.blocked.add(GROUP); // бота выгнали: Telegram отвечает 403
+  const n = fake.sent.length;
+  S.createAppointment({ name: 'Резервный', phone: '+998901000705', date: TOMORROW, time: '22:00', staff_id: 3 });
+  await fake.waitFor(() => since(n, ADMIN_CHAT, /Резервный/)); // регистратура получила в личку
+  assert.equal(S.getSettings().staff_group_id, '', 'недоступная группа отключена автоматически');
+  fake.blocked.delete(GROUP);
+  // подключаем заново и «убираем» бота обновлением my_chat_member
+  S.setSetting('staff_group_id', String(GROUP));
+  fake.push({ my_chat_member: { chat: { id: GROUP, type: 'supergroup' }, new_chat_member: { status: 'kicked' } } });
+  await fake.waitFor(() => S.getSettings().staff_group_id === '');
+  // переезд в supergroup: id группы меняется
+  S.setSetting('staff_group_id', String(GROUP));
+  fake.gtext(GROUP, ADMIN_CHAT, '', { migrate_to_chat_id: -1009876543210 }); fake.queue.at(-1).message.text = undefined;
+  await fake.waitFor(() => S.getSettings().staff_group_id === '-1009876543210');
+  // /unsetgroup — только администратор, только в подключённой группе; отключение из админки
+  const NEW = -1009876543210;
+  fake.gtext(NEW, DOCTOR_TG, '/unsetgroup'); await new Promise((r) => setTimeout(r, 250));
+  assert.equal(S.getSettings().staff_group_id, String(NEW));
+  fake.gtext(NEW, ADMIN_CHAT, '/unsetgroup');
+  await fake.waitFor(() => S.getSettings().staff_group_id === '');
+  S.setSetting('staff_group_id', String(NEW)); S.setSetting('staff_group_title', 'X');
+  assert.equal((await api('DELETE', '/api/admin/telegram/group')).data.group.connected, false);
+  assert.equal(S.getSettings().staff_group_id, '');
+});

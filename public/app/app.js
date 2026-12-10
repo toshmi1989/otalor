@@ -8,7 +8,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 /* ---------------- тексты ---------------- */
 const I18N = {
   ru: {
-    doctors: 'Врачи', book: 'Запись', my: 'Мои записи', profile: 'Профиль',
+    doctors: 'Врачи', book: 'Запись', my: 'Мои записи', chat: 'Чат', profile: 'Профиль',
+    chatTitle: 'Чат с клиникой', chatEmpty: 'Напишите вопрос — ответим здесь и в чате с ботом.', chatPh: 'Сообщение в клинику', chatSend: 'Отправить', chatUrgent: (ph) => `Это не экстренная связь. При затруднении дыхания или сильном кровотечении звоните 103. Клиника: ${ph}`,
+    chatLocked: 'Писать в клинику можно после записи на приём или подтверждения номера телефона.', verifyShort: 'Подтвердить номер',
     docsTitle: 'Наши специалисты', bookNow: 'Записаться', more: 'Подробнее', less: 'Свернуть', exp: (n) => `Стаж ${n} лет`, anyDoc: 'Любой свободный', noService: 'Консультация',
     bookTitle: 'Запись на приём', stService: 'Услуга', stDoctor: 'Врач', stDate: 'Дата и время', stContacts: 'Ваши данные', stComment: 'Комментарий (необязательно)',
     name: 'Имя', phone: 'Телефон', loading: 'Загрузка…', noSlots: 'На этот день свободного времени нет — выберите другую дату.', pickTime: 'Выберите время', confirmBook: (d, tm) => `Записаться · ${d}, ${tm}`,
@@ -27,12 +29,15 @@ const I18N = {
       bad_name: 'Укажите имя (не короче 2 букв).', bad_phone: 'Проверьте номер телефона.', phone_required: 'Укажите телефон — по нему клиника свяжется с вами.', slot_taken: 'Это время уже заняли. Выберите другое.',
       bad_slot: 'Это время недоступно. Выберите другое.', duplicate: 'Вы уже записаны на это время.', too_many_active: 'Одновременно можно иметь не больше 3 активных записей. Отмените ненужную или позвоните в клинику.',
       not_changeable: 'Эту запись уже нельзя изменить.', same_slot: 'Выберите другое время.', too_many_requests: 'Слишком много действий. Подождите немного.', not_found: 'Запись не найдена.',
+      too_long: 'Сообщение слишком длинное — до 2000 знаков.', bad_message: 'Напишите сообщение.', chat_locked: 'Сначала запишитесь на приём или подтвердите номер телефона.',
       bad_staff: 'Врач недоступен.', bad_service: 'Услуга недоступна.', unauthorized: 'Сессия истекла. Откройте кабинет заново.', server_error: 'Что-то пошло не так. Попробуйте ещё раз.',
     },
     dow: ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'], periods: ['Ночь', 'Утро', 'День', 'Вечер'],
   },
   uz: {
-    doctors: 'Shifokorlar', book: 'Yozilish', my: 'Yozilishlarim', profile: 'Profil',
+    doctors: 'Shifokorlar', book: 'Yozilish', my: 'Yozilishlarim', chat: 'Chat', profile: 'Profil',
+    chatTitle: 'Klinika bilan chat', chatEmpty: 'Savolingizni yozing — shu yerda va bot chatida javob beramiz.', chatPh: 'Klinikaga xabar', chatSend: 'Yuborish', chatUrgent: (ph) => `Bu shoshilinch aloqa emas. Nafas olish qiyinlashsa yoki qattiq qon ketsa, 103 ga qo‘ng‘iroq qiling. Klinika: ${ph}`,
+    chatLocked: 'Klinikaga qabulga yozilgach yoki telefon raqamini tasdiqlagach yozish mumkin.', verifyShort: 'Raqamni tasdiqlash',
     docsTitle: 'Mutaxassislarimiz', bookNow: 'Yozilish', more: 'Batafsil', less: 'Yig‘ish', exp: (n) => `Tajriba ${n} yil`, anyDoc: 'Istalgan bo‘sh shifokor', noService: 'Konsultatsiya',
     bookTitle: 'Qabulga yozilish', stService: 'Xizmat', stDoctor: 'Shifokor', stDate: 'Sana va vaqt', stContacts: 'Ma’lumotlaringiz', stComment: 'Izoh (ixtiyoriy)',
     name: 'Ism', phone: 'Telefon', loading: 'Yuklanmoqda…', noSlots: 'Bu kunga bo‘sh vaqt yo‘q — boshqa sanani tanlang.', pickTime: 'Vaqtni tanlang', confirmBook: (d, tm) => `Yozilish · ${d}, ${tm}`,
@@ -51,6 +56,7 @@ const I18N = {
       bad_name: 'Ismni kiriting (kamida 2 harf).', bad_phone: 'Telefon raqamini tekshiring.', phone_required: 'Telefonni kiriting — klinika siz bilan shu raqam orqali bog‘lanadi.', slot_taken: 'Bu vaqt band bo‘lib qoldi. Boshqasini tanlang.',
       bad_slot: 'Bu vaqt mavjud emas. Boshqasini tanlang.', duplicate: 'Siz bu vaqtga allaqachon yozilgansiz.', too_many_active: 'Bir vaqtning o‘zida 3 tadan ortiq faol yozilish bo‘lishi mumkin emas. Keraksizini bekor qiling yoki klinikaga qo‘ng‘iroq qiling.',
       not_changeable: 'Bu yozilishni endi o‘zgartirib bo‘lmaydi.', same_slot: 'Boshqa vaqtni tanlang.', too_many_requests: 'Juda ko‘p harakat. Biroz kuting.', not_found: 'Yozilish topilmadi.',
+      too_long: 'Xabar juda uzun — 2000 belgigacha.', bad_message: 'Xabar yozing.', chat_locked: 'Avval qabulga yoziling yoki telefon raqamini tasdiqlang.',
       bad_staff: 'Shifokor mavjud emas.', bad_service: 'Xizmat mavjud emas.', unauthorized: 'Sessiya tugadi. Kabinetni qayta oching.', server_error: 'Nimadir xato ketdi. Qayta urinib ko‘ring.',
     },
     dow: ['Ya', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'], periods: ['Tun', 'Ertalab', 'Kunduz', 'Kechqurun'],
@@ -64,8 +70,8 @@ const pick = (o, k) => (lang === 'uz' && o[`${k}_uz`]) || o[`${k}_ru`] || '';
 /* ---------------- состояние ---------------- */
 const params = new URLSearchParams(location.search);
 const S = {
-  tab: ['doctors', 'book', 'my', 'profile'].includes(params.get('tab')) ? params.get('tab') : 'doctors',
-  pub: null, me: null, appts: [], token: '', bio: new Set(), move: null, authError: '',
+  tab: ['doctors', 'book', 'my', 'chat', 'profile'].includes(params.get('tab')) ? params.get('tab') : 'doctors',
+  pub: null, me: null, appts: [], chatStaff: 0, chat: { messages: [], locked: false, loaded: false, sending: false }, token: '', bio: new Set(), move: null, authError: '',
   book: { service: '', staff: '', date: '', time: '', comment: '', name: null, phone: null, slots: null, busy: false, done: null },
 };
 const today = () => S.pub.today;
@@ -115,7 +121,7 @@ async function api(path, opts) {
 }
 async function loadMe() {
   const d = await api('/api/app/me');
-  S.me = d.patient; S.appts = d.appointments; lang = S.me.lang === 'uz' ? 'uz' : 'ru';
+  S.me = d.patient; S.appts = d.appointments; S.chatStaff = d.chat?.last_staff || 0; lang = S.me.lang === 'uz' ? 'uz' : 'ru';
 }
 
 /* ---------------- разметка ---------------- */
@@ -123,12 +129,14 @@ const ICONS = {
   doctors: '<path d="M8 3v5a4 4 0 0 0 8 0V3"/><path d="M12 12v3a5 5 0 0 0 10 0v-1"/><circle cx="22" cy="12" r="2"/>',
   book: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 10h18M12 13v5M9.5 15.5h5"/>',
   my: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  chat: '<path d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9l-5 4V6a1 1 0 0 1 1-1z"/>',
   profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>',
 };
 function renderNav() {
   const upcoming = S.appts.filter((a) => a.can_change).length;
-  $('#nav').innerHTML = ['doctors', 'book', 'my', 'profile'].map((k) =>
-    `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>${esc(t(k))}${k === 'my' && upcoming ? `<i aria-label="${upcoming}">${upcoming}</i>` : ''}</button>`).join('');
+  const unread = S.tab !== 'chat' && S.chatStaff > +(localStorage.getItem('chat_seen') || 0);
+  $('#nav').innerHTML = ['doctors', 'book', 'my', 'chat', 'profile'].map((k) =>
+    `<button type="button" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>${esc(t(k))}${k === 'my' && upcoming ? `<i aria-label="${upcoming}">${upcoming}</i>` : ''}${k === 'chat' && unread ? '<i class="dot" aria-label="new"></i>' : ''}</button>`).join('');
 }
 const initials = (n) => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
 
@@ -230,7 +238,59 @@ function render() {
   renderNav();
   const view = $('#view');
   if (S.authError) { view.innerHTML = `<div class="card empty"><p>${esc(S.authError)}</p>${S.botLink ? `<button type="button" class="btn" data-link-tg="${esc(S.botLink)}">${esc(t('openBot'))}</button>` : ''}</div>`; $('#nav').innerHTML = ''; return; }
-  view.innerHTML = { doctors: doctorsHtml, book: bookHtml, my: myHtml, profile: profileHtml }[S.tab]();
+  view.innerHTML = { doctors: doctorsHtml, book: bookHtml, my: myHtml, chat: chatHtml, profile: profileHtml }[S.tab]();
+  if (S.tab === 'chat') startChat(); else stopChat();
+}
+
+
+/* ---------------- чат с клиникой ---------------- */
+const hhmm = (iso) => new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Tashkent' });
+const bubble = (m) => `<div class="b ${m.sender === 'patient' ? 'me' : 'cl'}"><p>${esc(m.body)}</p><time>${esc(hhmm(m.created_at))}</time></div>`;
+function chatHtml() {
+  const c = S.chat;
+  if (c.locked) return `<h1 class="h">${esc(t('chatTitle'))}</h1><div class="card empty"><p>${esc(t('chatLocked'))}</p><div class="btns" style="margin-top:14px"><button type="button" class="btn" data-tab="book">${esc(t('bookNow'))}</button><button type="button" class="btn ghost" data-act="verify">${esc(t('verifyShort'))}</button></div></div>`;
+  return `<h1 class="h">${esc(t('chatTitle'))}</h1><div id="msgs" class="msgs" aria-live="polite">${c.loaded ? (c.messages.length ? c.messages.map(bubble).join('') : `<p class="muted center small pad">${esc(t('chatEmpty'))}</p>`) : `<p class="muted center small pad">${esc(t('loading'))}</p>`}</div>
+  <p class="small muted" style="margin:8px 2px">${esc(t('chatUrgent', S.pub.settings.phone || ''))}</p>
+  <div class="composer"><textarea id="cMsg" class="in" rows="1" maxlength="2000" placeholder="${esc(t('chatPh'))}" aria-label="${esc(t('chatPh'))}"></textarea><button type="button" class="send" data-act="send-chat" aria-label="${esc(t('chatSend'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"/></svg></button></div>`;
+}
+const lastId = () => S.chat.messages.reduce((m, x) => Math.max(m, x.id), 0);
+function paintChat(stick) {
+  const box = $('#msgs'); if (!box) return;
+  const near = stick || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  box.innerHTML = S.chat.messages.length ? S.chat.messages.map(bubble).join('') : `<p class="muted center small pad">${esc(t('chatEmpty'))}</p>`;
+  if (near) scrollTo(0, document.body.scrollHeight);
+}
+async function loadChat() {
+  try {
+    const d = await api(`/api/app/chat?after=${S.chat.loaded ? lastId() : 0}`);
+    const wasLocked = S.chat.locked;
+    S.chat.locked = d.locked;
+    const had = S.chat.messages.length;
+    S.chat.messages = S.chat.loaded ? [...S.chat.messages, ...d.messages.filter((m) => !S.chat.messages.some((x) => x.id === m.id))] : d.messages;
+    const first = !S.chat.loaded; S.chat.loaded = true;
+    const staffMax = S.chat.messages.reduce((m, x) => (x.sender === 'staff' ? Math.max(m, x.id) : m), 0);
+    if (staffMax) { try { localStorage.setItem('chat_seen', String(staffMax)); } catch { /* приватный режим */ } }
+    if (S.tab !== 'chat') return;
+    if (wasLocked !== S.chat.locked) return render();
+    if (first || S.chat.messages.length !== had) paintChat(first);
+  } catch { /* повторим на следующем опросе */ }
+}
+let chatTimer = null;
+function startChat() {
+  if (!S.chat.loaded || S.chat.locked) loadChat(); else paintChat(true);
+  if (!chatTimer) chatTimer = setInterval(() => { if (document.visibilityState === 'visible') loadChat(); }, 6000);
+}
+function stopChat() { clearInterval(chatTimer); chatTimer = null; }
+async function sendChat() {
+  const box = $('#cMsg'), body = box.value.trim();
+  if (!body || S.chat.sending) return;
+  S.chat.sending = true;
+  try {
+    const m = await api('/api/app/chat', { method: 'POST', body: { body } });
+    box.value = ''; box.style.height = '';
+    S.chat.messages.push(m); S.chat.loaded = true; paintChat(true); buzz('success');
+  } catch (e) { buzz('error'); toast(errText(e.code), true); if (e.code === 'chat_locked') { S.chat.locked = true; render(); } }
+  S.chat.sending = false;
 }
 
 /* ---------------- действия ---------------- */
@@ -329,6 +389,7 @@ document.addEventListener('click', async (e) => {
     case 'close-sheet': return closeSheet();
     case 'save-profile': return saveProfile();
     case 'verify': return openTgLink(botUrl('phone'));
+    case 'send-chat': return sendChat();
     default:
   }
 });
@@ -336,11 +397,12 @@ document.addEventListener('input', (e) => {
   const el = e.target;
   if (el.id === 'bName') S.book.name = el.value;
   if (el.id === 'bComment') S.book.comment = el.value;
+  if (el.id === 'cMsg') { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 120) + 'px'; }
   if (el.type === 'tel') { el.value = phoneMask(el.value); if (el.id === 'bPhone') S.book.phone = el.value; }
   el.classList.remove('bad');
 });
-document.addEventListener('focusin', (e) => { if (e.target.type === 'tel' && !e.target.value) e.target.value = '+998 '; });
-document.addEventListener('focusout', (e) => { if (e.target.type === 'tel' && e.target.value.trim() === '+998') e.target.value = ''; });
+document.addEventListener('focusin', (e) => { if (e.target.type === 'tel' && !e.target.value) e.target.value = '+998 '; if (e.target.id === 'cMsg') document.body.classList.add('typing'); });
+document.addEventListener('focusout', (e) => { if (e.target.id === 'cMsg') document.body.classList.remove('typing'); if (e.target.type === 'tel' && e.target.value.trim() === '+998') e.target.value = ''; });
 $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
 // вернулись из чата с ботом (подтвердили номер) — обновляем профиль и записи
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.me && !S.authError) loadMe().then(() => { if (!S.move && S.tab !== 'book') render(); }).catch(() => {}); });
@@ -359,4 +421,5 @@ async function boot() {
   try { await login(); await loadMe(); } catch (e) { S.authError = e.status ? t('authFail') : t('offline'); return render(); }
   render();
 }
+setInterval(() => { if (document.visibilityState === 'visible' && S.me && !S.authError && S.tab !== 'chat') loadMe().then(renderNav).catch(() => {}); }, 30000);
 boot();

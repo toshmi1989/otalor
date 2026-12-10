@@ -240,6 +240,12 @@ R.post('/api/admin/telegram/token', async (req, res, ctx) => {
   logActivity(actorOf(ctx), `Подключён Telegram-бот @${st.username}`);
   sendJSON(req, res, 200, st);
 });
+R.delete('/api/admin/telegram/group', async (req, res, ctx) => {
+  need(ctx, 'admin');
+  setSetting('staff_group_id', ''); setSetting('staff_group_title', '');
+  logActivity(actorOf(ctx), 'Группа врачей в Telegram отключена');
+  sendJSON(req, res, 200, botStatus());
+});
 R.delete('/api/admin/telegram/token', async (req, res, ctx) => {
   need(ctx, 'admin');
   const st = await disconnectBot();
