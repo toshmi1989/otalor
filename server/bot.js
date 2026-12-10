@@ -46,7 +46,11 @@ async function send(chatId, text, extra = {}) {
       console.error('[bot] send failed:', e.message);
       if (chatId === groupId()) { // группа переехала (supergroup), бота убрали или группа удалена
         if (e.params?.migrate_to_chat_id) setSetting('staff_group_id', String(e.params.migrate_to_chat_id));
-        else if (e.code === 403 || (e.code === 400 && /chat not found/i.test(e.message))) clearGroup();
+        else if (e.code === 403 || (e.code === 400 && /chat not found/i.test(e.message))) {
+          clearGroup();
+          // без этого уведомления молча уходят в личку, и никто не понимает почему
+          broadcastToStaff('⚠️ <b>Группа врачей отключена:</b> бот не смог написать в неё (его убрали из группы, группу удалили или нет прав). Записи и сообщения снова приходят в личные сообщения.\n\nЧтобы вернуть группу: добавьте бота в группу, сделайте администратором и напишите там /setgroup.', (u) => u.role === 'admin').catch(() => {});
+        }
       }
       if (e.code === 403) { q.run('UPDATE users SET tg_chat_id=NULL WHERE tg_chat_id=?', chatId); q.run('UPDATE appointments SET pt_chat_id=NULL WHERE pt_chat_id=?', chatId); } // заблокировали бота
       return null;
@@ -560,12 +564,20 @@ async function tick() {
     for (const t of waiting) {
       q.run('UPDATE threads SET nudged=1 WHERE id=?', t.id);
       const mins = Math.round((Date.now() - new Date(t.last_at).getTime()) / 60e3);
+      if (groupId()) {
+        const sent = await send(groupId(), `⏳ Пациент <b>${esc(t.name)}</b> ждёт ответа уже ${mins} мин.`, { reply_markup: kb([[btn('✍️ Ответить', `g:rep:${t.id}`), btn('✔️ Закрыть', `g:close:${t.id}`)]]) });
+        if (sent) { q.run('INSERT OR REPLACE INTO tg_msgmap(chat_id,message_id,thread_id) VALUES(?,?,?)', groupId(), sent.message_id, t.id); continue; }
+      }
       for (const u of linkedUsers().filter((x) => isManager(x) && wants(x, 'nudge'))) await send(u.tg_chat_id, `⏳ Пациент <b>${esc(t.name)}</b> ждёт ответа уже ${mins} мин.`, { reply_markup: kb([[btn('Открыть', `t:open:${t.id}`)]]) });
     }
     const stale = q.all(`SELECT a.*, s.name_ru AS staff_name_ru, sv.name_ru AS service_name_ru FROM appointments a LEFT JOIN staff s ON s.id=a.staff_id LEFT JOIN services sv ON sv.id=a.service_id WHERE a.status='new' AND a.date>=?`, now.date)
       .filter((a) => !nudgedAppts.has(a.id) && Date.now() - new Date(a.created_at).getTime() >= nudgeMs && Date.now() - new Date(a.created_at).getTime() < 3 * 3600e3);
     for (const a of stale) {
       nudgedAppts.add(a.id);
+      if (groupId()) {
+        const sent = await send(groupId(), `⏳ <b>Заявка не подтверждена</b> уже больше ${Math.round(nudgeMs / 60e3)} мин\n\n${apptCard(a)}`, { reply_markup: grpApptButtons(a) });
+        if (sent) { q.run('INSERT OR REPLACE INTO tg_apptmap(chat_id,message_id,appt_id) VALUES(?,?,?)', groupId(), sent.message_id, a.id); continue; }
+      }
       for (const u of linkedUsers().filter((x) => isManager(x) && wants(x, 'nudge'))) await send(u.tg_chat_id, `⏳ Заявка не подтверждена уже больше ${Math.round(nudgeMs / 60e3)} мин:\n\n${apptCard(a)}`, { reply_markup: apptButtons(a) });
     }
   }

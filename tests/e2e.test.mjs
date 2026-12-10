@@ -1066,6 +1066,7 @@ test('группа врачей: если группа недоступна — 
   S.createAppointment({ name: 'Резервный', phone: '+998901000705', date: TOMORROW, time: '22:00', staff_id: 3 });
   await fake.waitFor(() => since(n, ADMIN_CHAT, /Резервный/)); // регистратура получила в личку
   assert.equal(S.getSettings().staff_group_id, '', 'недоступная группа отключена автоматически');
+  await fake.waitFor(() => since(n, ADMIN_CHAT, /Группа врачей отключена/)); // админ узнаёт, почему уведомления пошли в личку
   fake.blocked.delete(GROUP);
   // подключаем заново и «убираем» бота обновлением my_chat_member
   S.setSetting('staff_group_id', String(GROUP));
@@ -1084,4 +1085,21 @@ test('группа врачей: если группа недоступна — 
   S.setSetting('staff_group_id', String(NEW)); S.setSetting('staff_group_title', 'X');
   assert.equal((await api('DELETE', '/api/admin/telegram/group')).data.group.connected, false);
   assert.equal(S.getSettings().staff_group_id, '');
+});
+
+test('группа врачей: пинги «пациент ждёт» и «заявка не подтверждена» тоже идут в группу, а не в личку', async () => {
+  S.setSetting('staff_group_id', String(GROUP)); S.setSetting('staff_group_title', 'Врачи клиники');
+  const { thread } = S.createThread({ name: 'Ждущий Пациент', phone: '+998901000706', message: 'Есть кто-нибудь?' });
+  q.run('UPDATE threads SET last_at=? WHERE id=?', new Date(Date.now() - 20 * 60e3).toISOString(), thread.id);
+  const a = S.createAppointment({ name: 'Забытая Заявка', phone: '+998901000707', date: TOMORROW, time: '23:00', staff_id: 4 });
+  q.run('UPDATE appointments SET created_at=? WHERE id=?', new Date(Date.now() - 20 * 60e3).toISOString(), a.id);
+  const n = fake.sent.length;
+  await bot._tick();
+  const w = await fake.waitFor(() => gSince(n, /Ждущий Пациент.*ждёт ответа/s));
+  assert.deepEqual(btnTexts(w), ['✍️ Ответить', '✔️ Закрыть']);
+  const st = await fake.waitFor(() => gSince(n, /Заявка не подтверждена[\s\S]*Забытая Заявка/));
+  assert.ok(btnTexts(st).includes('✅ Подтвердить'));
+  await new Promise((r) => setTimeout(r, 250));
+  assert.ok(!since(n, ADMIN_CHAT, /Ждущий Пациент|Забытая Заявка/), 'в личку пинги не уходят, пока группа работает');
+  S.setSetting('staff_group_id', ''); S.setSetting('staff_group_title', '');
 });
